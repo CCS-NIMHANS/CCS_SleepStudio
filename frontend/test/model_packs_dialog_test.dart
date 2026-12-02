@@ -77,6 +77,10 @@ void main() {
   testWidgets(
     'ModelPacksDialog gates installation behind licence acceptance checkbox',
     (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final installedCalls = <String>[];
       var isGsscInstalled = false;
 
@@ -111,7 +115,6 @@ void main() {
       expect(find.text('Bundled: YASA (always available)'), findsOneWidget);
       expect(find.text('/tmp/ccs_model_packs'), findsOneWidget);
       expect(find.text('Install…'), findsOneWidget);
-      expect(find.text('Unavailable in MIT build'), findsOneWidget);
 
       await tester.tap(find.text('Install…'));
       await tester.pumpAndSettle();
@@ -143,6 +146,16 @@ void main() {
       expect(installedCalls, ['gssc']);
       // After reload, both GSSC and TinySleepNet show as Installed.
       expect(find.text('Install…'), findsNothing);
+
+      await tester.scrollUntilVisible(
+        find.text('Unavailable in MIT build'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(find.text('Unavailable in MIT build'), findsOneWidget);
     },
   );
 }
