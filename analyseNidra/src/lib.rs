@@ -6,6 +6,7 @@ pub mod events;
 pub mod features;
 pub mod hypnogram;
 pub mod json_nan;
+pub mod model_packs;
 pub mod nlg;
 pub mod nonlinear;
 pub mod pac;

@@ -231,16 +231,17 @@ CCS Sleep Studio provides native multi-format interoperability, allowing sleep r
 
 * **Multi-Montage Consensus Scoring**: Independently scores every selected EEG channel and clinically valid reference combination, combining probabilities into one robust consensus hypnogram.
 * **SleepGPT Sequence Refinement**: Applies a condition-agnostic sequence correction pass using temporal transition probabilities to eliminate implausible sleep transitions.
-* **9 Supported Staging Models**:
-  1. **YASA LightGBM Consensus**: Lightweight boosted tree stager.
-  2. **Offline U-Sleep Consensus**: Deep convolutional neural network inference.
-  3. **Luna POPS**: Probabilistic Sleep Stager (`lunapi` adapter).
-  4. **Greifswald Sleep Stage Classifier (GSSC)**: Clinical convolutional model.
-  5. **TinySleepNet**: Lightweight temporal RNN stager.
-  6. **SeqSleepNet**: Sequence-to-sequence model.
-  7. **SleepTransformer**: Self-attention transformer stager.
-  8. **Dreamento**: Feature-engineered classifier.
-  9. **SleepEEGpy**: Standard MNE/YASA scorer.
+* **9 Supported Staging Models** (all inference code is in Rust and MIT-licensed; only the YASA classifiers ship inside the installer, the other trained weights are optional **model packs** you install in the app after reading each pack's licence):
+  1. **YASA LightGBM Consensus**: Lightweight boosted tree stager (bundled, BSD-3-Clause classifiers).
+  2. **Offline U-Sleep Consensus** (experimental, model pack): Deep convolutional neural network inference.
+  3. **Luna POPS** (model pack, GPL edition only): Probabilistic Sleep Stager, ported to Rust.
+  4. **Greifswald Sleep Stage Classifier (GSSC)** (model pack, AGPL-3.0 weights): Clinical convolutional model.
+  5. **TinySleepNet** (model pack, non-commercial research terms): Lightweight temporal RNN stager.
+  6. **SeqSleepNet** (model pack): Sequence-to-sequence model.
+  7. **SleepTransformer** (model pack): Self-attention transformer stager.
+  8. **Dreamento**: Feature-engineered classifier (runs the YASA engine).
+  9. **SleepEEGpy**: Standard MNE/YASA scorer (runs the YASA engine).
+* **Model packs**: `analyse-nidra --model-packs` lists them; `analyse-nidra --install-model-pack <id> --accept-license` installs one into your user folder after verifying SHA-256 hashes. See [`docs/MODEL_LICENSING.md`](docs/MODEL_LICENSING.md). A model that is not installed reports which pack is missing; SleepGPT refinement is skipped with a warning if its pack is absent.
 * **Batch AutoscoreNidra**: Queue dozens of recordings for sequential unattended scoring with live progress and automatic `.ccsscoring` generation.
 
 ---
@@ -416,12 +417,14 @@ iscc windows/installer.iss
 
 ## License
 
-CCS Sleep Studio is released under the [MIT License](LICENSE), **except** the optional Luna POPS sleep stager (`analyseNidra/src/staging/pops.rs` and `analyseNidra/assets/models/pops/`), which is derived from [Luna](https://github.com/remnrem/luna-base) and is licensed **GPL-3.0**.
+CCS Sleep Studio is released under the [MIT License](LICENSE), **except** the optional Luna POPS sleep stager (`analyseNidra/src/staging/pops.rs` and its model pack), which is derived from [Luna](https://github.com/remnrem/luna-base) and is licensed **GPL-3.0**.
 
 | Edition / build | Contains POPS? | Licence of the distributed binary |
 | :--- | :--- | :--- |
 | Source tree (all files except the POPS component) | no | MIT |
 | Source build with `--no-default-features` (MIT-only) | no | MIT |
 | Default build and the **Full** installers | yes | GPL-3.0 (combined work; see [`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)) |
+
+**Trained model weights are not part of the MIT-licensed source.** Apart from the YASA classifiers, they are separate third-party works distributed as optional model packs under their own licences (some copyleft or non-commercial); see [`docs/MODEL_LICENSING.md`](docs/MODEL_LICENSING.md).
 
 See [`docs/LICENSING.md`](docs/LICENSING.md) for details and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for all third-party components.
