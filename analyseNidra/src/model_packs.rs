@@ -50,6 +50,11 @@ pub struct Pack {
     pub experimental: bool,
     #[serde(default)]
     pub requires_feature: Option<String>,
+    /// `hosted`: files are published and may be downloaded. `pending_permission`: the
+    /// weights' owners have not yet agreed to redistribution; the app will not download
+    /// them from the project's host. Defaults to the safe value.
+    #[serde(default = "default_availability")]
+    pub availability: String,
     pub files: Vec<PackFile>,
 }
 
@@ -59,6 +64,10 @@ pub struct Manifest {
     pub base_url: String,
     pub bundled: Vec<String>,
     pub packs: Vec<Pack>,
+}
+
+fn default_availability() -> String {
+    "pending_permission".to_string()
 }
 
 pub fn manifest() -> Result<Manifest> {
@@ -137,6 +146,7 @@ pub fn status_json() -> Result<String> {
                 "citation": p.citation, "terms": p.terms,
                 "commercial_use": p.commercial_use, "experimental": p.experimental,
                 "installed": is_installed(p),
+                "availability": p.availability,
                 "available_in_this_build": !gated_out,
                 "size_bytes": p.files.iter().map(|f| f.bytes).sum::<u64>(),
             })
@@ -174,6 +184,13 @@ pub fn install(id: &str, accepted: bool, progress: &mut dyn FnMut(&str)) -> Resu
     }
     if pack.requires_feature.as_deref() == Some("pops") && !cfg!(feature = "pops") {
         bail!("Pack '{}' is GPL-3.0 and this build was compiled without the `pops` feature.", pack.id);
+    }
+    if pack.availability != "hosted" && std::env::var(BASE_URL_ENV).is_err() {
+        bail!(
+            "Model pack '{}' is not yet available for download: redistribution permission from the weights' owners is pending. \
+             Obtain the weights from the upstream project ({}) or set {} to a location you are entitled to use.",
+            pack.id, pack.upstream, BASE_URL_ENV
+        );
     }
     let base = std::env::var(BASE_URL_ENV).unwrap_or_else(|_| m.base_url.clone());
     let dir = packs_dir();
@@ -272,6 +289,32 @@ mod tests {
     fn install_requires_acceptance() {
         let e = install("gssc", false, &mut |_| {}).unwrap_err().to_string();
         assert!(e.contains("AGPL-3.0") && e.contains("--accept-license"));
+    }
+
+    #[test]
+    fn availability_defaults_to_pending_and_manifest_marks_hosted() {
+        let pack: Pack = serde_json::from_value(serde_json::json!({
+            "id": "example",
+            "name": "Example",
+            "algorithm": "example",
+            "licence": "Custom",
+            "licence_url": "https://example.com/license",
+            "upstream": "https://example.com",
+            "citation": "Example",
+            "terms": "Example terms",
+            "files": []
+        }))
+        .unwrap();
+        assert_eq!(pack.availability, "pending_permission");
+
+        let m = manifest().unwrap();
+        for p in &m.packs {
+            let expected = match p.id.as_str() {
+                "gssc" | "pops" => "hosted",
+                _ => "pending_permission",
+            };
+            assert_eq!(p.availability, expected, "unexpected availability for {}", p.id);
+        }
     }
 
     #[test]
