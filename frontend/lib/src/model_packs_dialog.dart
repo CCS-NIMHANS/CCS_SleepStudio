@@ -21,6 +21,7 @@ class ModelPackInfo {
     required this.experimental,
     required this.installed,
     required this.availableInThisBuild,
+    this.availability = 'pending_permission',
     required this.sizeBytes,
   });
 
@@ -36,6 +37,9 @@ class ModelPackInfo {
   final bool experimental;
   final bool installed;
   final bool availableInThisBuild;
+  /// 'hosted' or 'pending_permission'.
+  final String availability;
+  bool get isHosted => availability == 'hosted';
   final int sizeBytes;
 
   factory ModelPackInfo.fromJson(Map<String, dynamic> json) {
@@ -52,6 +56,7 @@ class ModelPackInfo {
       experimental: (json['experimental'] as bool?) ?? false,
       installed: (json['installed'] as bool?) ?? false,
       availableInThisBuild: (json['available_in_this_build'] as bool?) ?? true,
+      availability: (json['availability'] as String?) ?? 'pending_permission',
       sizeBytes: (json['size_bytes'] as num?)?.toInt() ?? 0,
     );
   }
@@ -435,6 +440,8 @@ class _ModelPacksDialogState extends State<ModelPacksDialog> {
                             _badge('Experimental', Colors.orange.shade100, Colors.orange.shade900),
                           if (!pack.availableInThisBuild)
                             _badge('Requires GPL build', Colors.grey.shade200, Colors.grey.shade800),
+                          if (!pack.isHosted)
+                            _badge('Awaiting author permission', Colors.red.shade50, Colors.red.shade900),
                         ],
                       ),
                       const SizedBox(height: 6),
@@ -515,6 +522,12 @@ class _ModelPacksDialogState extends State<ModelPacksDialog> {
       return const OutlinedButton(
         onPressed: null,
         child: Text('Unavailable in MIT build'),
+      );
+    }
+    if (!pack.isHosted) {
+      return const OutlinedButton(
+        onPressed: null,
+        child: Text('Not yet available'),
       );
     }
     return FilledButton.icon(

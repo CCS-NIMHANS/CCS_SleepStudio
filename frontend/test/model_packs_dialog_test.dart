@@ -20,6 +20,7 @@ Map<String, dynamic> _sampleStatusJson() => {
       'experimental': false,
       'installed': false,
       'available_in_this_build': true,
+      'availability': 'hosted',
       'size_bytes': 84967644,
     },
     {
@@ -35,7 +36,24 @@ Map<String, dynamic> _sampleStatusJson() => {
       'experimental': false,
       'installed': true,
       'available_in_this_build': true,
+      'availability': 'pending_permission',
       'size_bytes': 18432281,
+    },
+    {
+      'id': 'seqsleepnet',
+      'name': 'SeqSleepNet (PhysioEx checkpoint)',
+      'algorithm': 'seqsleepnet',
+      'licence': 'Not stated for weights',
+      'licence_url': 'https://github.com/pquochuy/SeqSleepNet',
+      'upstream': 'https://github.com/guidogagl/physioex',
+      'citation': 'Phan H et al. (2019)',
+      'terms': 'Academic, non-commercial research use only.',
+      'commercial_use': false,
+      'experimental': false,
+      'installed': false,
+      'available_in_this_build': true,
+      'availability': 'pending_permission',
+      'size_bytes': 881510,
     },
     {
       'id': 'pops',
@@ -50,6 +68,7 @@ Map<String, dynamic> _sampleStatusJson() => {
       'experimental': false,
       'installed': false,
       'available_in_this_build': false,
+      'availability': 'hosted',
       'size_bytes': 18110060,
     },
   ],
@@ -60,18 +79,29 @@ void main() {
     final status = ModelPacksStatus.fromJson(_sampleStatusJson());
     expect(status.packsDir, '/tmp/ccs_model_packs');
     expect(status.bundled, ['yasa']);
-    expect(status.packs, hasLength(3));
+    expect(status.packs, hasLength(4));
 
     final gssc = status.packs[0];
     expect(gssc.id, 'gssc');
     expect(gssc.installed, isFalse);
     expect(gssc.commercialUse, isFalse);
     expect(gssc.availableInThisBuild, isTrue);
+    expect(gssc.isHosted, isTrue);
     expect(gssc.formattedSize, '85.0 MB');
 
-    final pops = status.packs[2];
+    final seq = status.packs[2];
+    expect(seq.id, 'seqsleepnet');
+    expect(seq.isHosted, isFalse);
+    expect(seq.availability, 'pending_permission');
+
+    final pops = status.packs[3];
     expect(pops.availableInThisBuild, isFalse);
     expect(pops.commercialUse, isTrue);
+    expect(pops.isHosted, isTrue);
+
+    final omitted = ModelPackInfo.fromJson({'id': 'x'});
+    expect(omitted.availability, 'pending_permission');
+    expect(omitted.isHosted, isFalse);
   });
 
   testWidgets(
@@ -147,15 +177,30 @@ void main() {
       // After reload, both GSSC and TinySleepNet show as Installed.
       expect(find.text('Install…'), findsNothing);
 
+      final scrollable = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+
+      await tester.scrollUntilVisible(
+        find.text('Not yet available'),
+        200,
+        scrollable: scrollable,
+      );
+      expect(find.text('Awaiting author permission'), findsAtLeastNWidgets(1));
+      final pendingBtn = find.widgetWithText(
+        OutlinedButton,
+        'Not yet available',
+      );
+      expect(pendingBtn, findsOneWidget);
+      expect(tester.widget<OutlinedButton>(pendingBtn).onPressed, isNull);
+
       await tester.scrollUntilVisible(
         find.text('Unavailable in MIT build'),
         200,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+        scrollable: scrollable,
       );
       expect(find.text('Unavailable in MIT build'), findsOneWidget);
     },
