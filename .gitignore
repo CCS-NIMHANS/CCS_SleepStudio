@@ -51,3 +51,10 @@ SamplePSGData/**/.DS_Store
 backend/vendor/
 backend/external/
 release_check.log
+
+# Licence texts must be tracked
+!LICENSES/*.txt
+
+# Third-party model weights: distributed as optional model packs, not in this repo
+analyseNidra/assets/models/*
+!analyseNidra/assets/models/yasa/

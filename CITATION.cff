@@ -3,8 +3,8 @@ message: "If you use CCS Sleep Studio in your research, please cite it using the
 type: software
 title: "CCS Sleep Studio"
 abstract: "A cross-platform desktop suite for sleep EEG visualisation, manual scoring, automated sleep staging and quantitative polysomnographic analysis."
-version: 1.52.1
-date-released: 2026-10-30
+version: 1.52.7
+date-released: 2026-11-25
 license: MIT
 repository-code: "https://github.com/CCS-NIMHANS/CCS_SleepStudio"
 url: "https://github.com/CCS-NIMHANS/CCS_SleepStudio"
@@ -17,7 +17,20 @@ keywords:
 authors:
   - family-names: Sasidharan
     given-names: Arun
-    # orcid: "https://orcid.org/0000-0000-0000-0000"   # TODO: add ORCID
     affiliation: "Centre for Consciousness Studies, Department of Neurophysiology, National Institute of Mental Health and Neurosciences (NIMHANS), Bengaluru, India"
-  # TODO: add co-authors who will be listed on the JOSS paper.
+  - family-names: Venugopal
+    given-names: Rahul G
+    affiliation: "Centre for Consciousness Studies, Department of Neurophysiology, National Institute of Mental Health and Neurosciences (NIMHANS), Bengaluru, India"
+  - family-names: Naaz
+    given-names: Safoora
+    affiliation: "Centre for Consciousness Studies, Department of Neurophysiology, National Institute of Mental Health and Neurosciences (NIMHANS), Bengaluru, India"
+  - family-names: Hussain
+    given-names: Ahmed Siyam
+    affiliation: "Centre for Consciousness Studies, Department of Neurophysiology, National Institute of Mental Health and Neurosciences (NIMHANS), Bengaluru, India"
+  - family-names: Chowdury
+    given-names: Praerna
+    affiliation: "Centre for Consciousness Studies, Department of Neurophysiology, National Institute of Mental Health and Neurosciences (NIMHANS), Bengaluru, India"
+  - family-names: Nagendra
+    given-names: Ravindra P
+    affiliation: "Centre for Consciousness Studies, Department of Neurophysiology, National Institute of Mental Health and Neurosciences (NIMHANS), Bengaluru, India"
 # TODO: after the JOSS paper is accepted, add its DOI under preferred-citation.

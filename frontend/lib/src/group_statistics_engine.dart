@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'linear_models.dart';
 import 'version.dart';
 
 /// Statistical distributions and mathematical functions implemented in pure Dart.
@@ -392,6 +393,195 @@ class GroupStatsEngine {
   }
 
   /// Determines whether a metric is a whole-night macroarchitecture / channel-invariant metric.
+  /// Collects the modelling table for one metric: response, factor levels,
+  /// numeric covariates and subject ids, dropping incomplete rows and, for
+  /// per-channel metrics, averaging channels within each session so that
+  /// channels are not treated as independent observations.
+  static ({
+    List<double> y,
+    Map<String, List<String>> factors,
+    Map<String, List<double>> covariates,
+    List<String>? subjects,
+  })? _modelRows({
+    required List<List<String>> metricRows,
+    required Map<String, int> colMap,
+    required int metricColIdx,
+    required String groupCol,
+    required String? subgroupCol,
+    required List<String> extraFactors,
+    required List<String> covariates,
+    required String? subjectIdCol,
+    required String? channelCol,
+  }) {
+    final factorNames = <String>[groupCol];
+    if (subgroupCol != null) factorNames.add(subgroupCol);
+    for (final ef in extraFactors) {
+      if (colMap.containsKey(ef) && !factorNames.contains(ef) && ef != subjectIdCol) {
+        factorNames.add(ef);
+      }
+    }
+    final covNames = [
+      for (final c in covariates)
+        if (colMap.containsKey(c) && !factorNames.contains(c)) c
+    ];
+    final subjIdx = subjectIdCol != null ? colMap[subjectIdCol] : null;
+    final sessIdx = colMap['source_file'];
+    final chanIdx = channelCol != null ? colMap[channelCol] : null;
+
+    final agg = <String, ({double sum, int n, List<String> f, List<double> c, String? s})>{};
+    final order = <String>[];
+    for (final r in metricRows) {
+      final y = double.tryParse(r[metricColIdx]);
+      if (y == null || !y.isFinite) continue;
+      final f = <String>[];
+      var ok = true;
+      for (final fn in factorNames) {
+        final i = colMap[fn]!;
+        if (i >= r.length || r[i].trim().isEmpty) {
+          ok = false;
+          break;
+        }
+        f.add(r[i].trim());
+      }
+      if (!ok) continue;
+      final c = <double>[];
+      for (final cn in covNames) {
+        final i = colMap[cn]!;
+        final v = i < r.length ? double.tryParse(r[i].trim()) : null;
+        if (v == null || !v.isFinite) {
+          ok = false;
+          break;
+        }
+        c.add(v);
+      }
+      if (!ok) continue;
+      final s = (subjIdx != null && subjIdx < r.length) ? r[subjIdx].trim() : null;
+      var key = '${s ?? ''}|${f.join('|')}';
+      if (chanIdx != null && sessIdx != null && sessIdx < r.length) {
+        key = '$key|${r[sessIdx].trim()}';
+      } else if (chanIdx == null) {
+        key = '$key|${agg.length}'; // each row is its own observation
+      } else {
+        key = '$key|${agg.length}';
+      }
+      final prev = agg[key];
+      if (prev == null) {
+        agg[key] = (sum: y, n: 1, f: f, c: c, s: s);
+        order.add(key);
+      } else {
+        agg[key] = (sum: prev.sum + y, n: prev.n + 1, f: prev.f, c: prev.c, s: prev.s);
+      }
+    }
+    if (order.isEmpty) return null;
+    final ys = <double>[];
+    final fac = {for (final fn in factorNames) fn: <String>[]};
+    final cov = {for (final cn in covNames) cn: <double>[]};
+    final subs = <String>[];
+    var haveSubj = subjIdx != null;
+    for (final k in order) {
+      final a = agg[k]!;
+      ys.add(a.sum / a.n);
+      for (var i = 0; i < factorNames.length; i++) {
+        fac[factorNames[i]]!.add(a.f[i]);
+      }
+      for (var i = 0; i < covNames.length; i++) {
+        cov[covNames[i]]!.add(a.c[i]);
+      }
+      if (a.s == null || a.s!.isEmpty) {
+        haveSubj = false;
+      } else {
+        subs.add(a.s!);
+      }
+    }
+    // a factor needs >= 2 levels to enter the model
+    fac.removeWhere((_, v) => v.toSet().length < 2);
+    if (!fac.containsKey(groupCol)) return null;
+    return (y: ys, factors: fac, covariates: cov, subjects: haveSubj ? subs : null);
+  }
+
+  /// Pairwise contrast between two cells. With subject ids: paired t-test on
+  /// subjects present in both cells (when they largely overlap), otherwise
+  /// Welch's unequal-variance t-test on per-subject means. Without subject
+  /// ids the raw observations are treated as independent (Welch).
+  static ({
+    double mean1,
+    double mean2,
+    double diff,
+    double se,
+    double t,
+    double df,
+    double d,
+    int n1,
+    int n2,
+    String test,
+  })? _pairwiseContrast(
+    Map<String, double>? s1,
+    Map<String, double>? s2,
+    List<double> raw1,
+    List<double> raw2,
+  ) {
+    double mean(List<double> v) => v.reduce((a, b) => a + b) / v.length;
+    double sd(List<double> v, double m) {
+      var ss = 0.0;
+      for (final x in v) {
+        ss += (x - m) * (x - m);
+      }
+      return math.sqrt(ss / (v.length - 1));
+    }
+
+    if (s1 != null && s2 != null && s1.length >= 2 && s2.length >= 2) {
+      final shared = s1.keys.where(s2.containsKey).toList();
+      final minN = math.min(s1.length, s2.length);
+      if (shared.length >= 3 && shared.length >= 0.8 * minN) {
+        final a = [for (final k in shared) s1[k]!];
+        final b = [for (final k in shared) s2[k]!];
+        final dd = [for (var i = 0; i < a.length; i++) a[i] - b[i]];
+        final md = mean(dd);
+        final sdd = sd(dd, md);
+        final se = sdd / math.sqrt(dd.length);
+        return (
+          mean1: mean(a),
+          mean2: mean(b),
+          diff: md,
+          se: se,
+          t: se > 0 ? md / se : 0.0,
+          df: (dd.length - 1).toDouble(),
+          d: sdd > 0 ? md / sdd : 0.0,
+          n1: dd.length,
+          n2: dd.length,
+          test: 'paired t',
+        );
+      }
+    }
+    final v1 = (s1 != null && s1.length >= 2) ? s1.values.toList() : raw1;
+    final v2 = (s2 != null && s2.length >= 2) ? s2.values.toList() : raw2;
+    if (v1.length < 2 || v2.length < 2) return null;
+    final m1 = mean(v1);
+    final m2 = mean(v2);
+    final sd1 = sd(v1, m1);
+    final sd2 = sd(v2, m2);
+    final q1 = sd1 * sd1 / v1.length;
+    final q2 = sd2 * sd2 / v2.length;
+    final se = math.sqrt(q1 + q2);
+    final df = (q1 + q2) > 0
+        ? math.pow(q1 + q2, 2) / (q1 * q1 / (v1.length - 1) + q2 * q2 / (v2.length - 1))
+        : (v1.length + v2.length - 2).toDouble();
+    final sp = math.sqrt(((v1.length - 1) * sd1 * sd1 + (v2.length - 1) * sd2 * sd2) /
+        (v1.length + v2.length - 2));
+    return (
+      mean1: m1,
+      mean2: m2,
+      diff: m1 - m2,
+      se: se,
+      t: se > 0 ? (m1 - m2) / se : 0.0,
+      df: df.toDouble(),
+      d: sp > 0 ? (m1 - m2) / sp : 0.0,
+      n1: v1.length,
+      n2: v2.length,
+      test: 'Welch t',
+    );
+  }
+
   static bool isMacroMetric(String metricName) {
     final lower = metricName.toLowerCase().trim();
     if (lower.startsWith('cap_')) return true;
@@ -986,6 +1176,75 @@ class GroupStatsEngine {
         }
       }
 
+      // ─── 2b. RIGOROUS MODEL (Type II OLS / REML random-intercept LMM) ──
+      // Replaces the balanced-design closed-form decomposition above with
+      // a model valid for unbalanced data, factors that are constant within
+      // subject, and continuous covariates. Falls back to the legacy
+      // decomposition if the model cannot be fitted.
+      var modelNote = '';
+      try {
+        final fitRows = _modelRows(
+          metricRows: metricRows,
+          colMap: colMap,
+          metricColIdx: metricColIdx,
+          groupCol: groupCol,
+          subgroupCol: effectiveSubgroupCol,
+          extraFactors: extraFactors,
+          covariates: covariates,
+          subjectIdCol: subjectIdCol,
+          channelCol: isMacro ? null : channelCol,
+        );
+        if (fitRows != null && fitRows.y.length > 3) {
+          final terms = <LmTerm>[
+            LmTerm([groupCol]),
+            if (effectiveSubgroupCol != null) LmTerm([effectiveSubgroupCol]),
+            for (final ef in fitRows.factors.keys)
+              if (ef != groupCol && ef != effectiveSubgroupCol) LmTerm([ef]),
+            for (final cv in fitRows.covariates.keys) LmTerm([cv]),
+          ];
+          if (includeInteractions) {
+            if (effectiveSubgroupCol != null) {
+              terms.add(LmTerm([groupCol, effectiveSubgroupCol]));
+            }
+            for (final ef in fitRows.factors.keys) {
+              if (ef != groupCol && ef != effectiveSubgroupCol) {
+                terms.add(LmTerm([groupCol, ef]));
+              }
+            }
+          }
+          final fit = LinearModels.fit(
+            y: fitRows.y,
+            factors: fitRows.factors,
+            covariates: fitRows.covariates,
+            terms: terms,
+            pValue: StatMath.fDistributionPValue,
+            subjects: fitRows.subjects,
+            mixed: useLmm && fitRows.subjects != null,
+          );
+          if (fit.effects.isNotEmpty) {
+            modelEffects
+              ..clear()
+              ..addAll([
+                for (final e in fit.effects)
+                  {
+                    'term': e.term,
+                    'f_stat': e.f,
+                    'p_value': e.p,
+                    'df_num': e.dfNum.round(),
+                    'df_denom': e.dfDenom.round(),
+                    'eta_sq': e.partialEtaSq,
+                    'n_obs': fit.n,
+                  }
+              ]);
+            if (fitRows.covariates.isNotEmpty) {
+              modelNote = ' + ${fitRows.covariates.length} covariate(s)';
+            }
+          }
+        }
+      } catch (_) {
+        // keep legacy modelEffects
+      }
+
       // ─── 3. POST-HOC PAIRWISE CONTRASTS & FDR ───────────────────
       final rawPosthocs = <Map<String, dynamic>>[];
       final compKeys = subgrpIdx != null
@@ -996,36 +1255,49 @@ class GroupStatsEngine {
             ]
           : orderedGroups.where((g) => cellValues.containsKey(g)).toList();
 
+      // Per-cell subject means (null when no subject id column is available).
+      final cellSubjectMeans = <String, Map<String, double>>{};
+      if (subjIdx != null) {
+        final acc = <String, Map<String, List<double>>>{};
+        for (final r in metricRows) {
+          if (subjIdx >= r.length) continue;
+          final sid = r[subjIdx].trim();
+          if (sid.isEmpty) continue;
+          final g = r[grpIdx].trim();
+          final key = subgrpIdx != null ? '$g|${r[subgrpIdx].trim()}' : g;
+          acc.putIfAbsent(key, () => {}).putIfAbsent(sid, () => []).add(double.parse(r[metricColIdx]));
+        }
+        for (final e in acc.entries) {
+          cellSubjectMeans[e.key] = {
+            for (final se in e.value.entries)
+              se.key: se.value.reduce((a, b) => a + b) / se.value.length
+          };
+        }
+      }
+
       for (var i = 0; i < compKeys.length; i++) {
         for (var j = i + 1; j < compKeys.length; j++) {
           final k1 = compKeys[i];
           final k2 = compKeys[j];
-          final v1 = cellValues[k1] ?? [];
-          final v2 = cellValues[k2] ?? [];
-          if (v1.length < 2 || v2.length < 2) continue;
-
-          final m1 = v1.reduce((a, b) => a + b) / v1.length;
-          final m2 = v2.reduce((a, b) => a + b) / v2.length;
-          final diff = m1 - m2;
-
-          var s1Sq = 0.0;
-          for (final x in v1) {
-            s1Sq += math.pow(x - m1, 2);
-          }
-          s1Sq /= (v1.length - 1);
-
-          var s2Sq = 0.0;
-          for (final x in v2) {
-            s2Sq += math.pow(x - m2, 2);
-          }
-          s2Sq /= (v2.length - 1);
-
-          final df = (v1.length + v2.length - 2).toDouble();
-          final sp = math.sqrt(((v1.length - 1) * s1Sq + (v2.length - 1) * s2Sq) / df);
-          final se = sp * math.sqrt(1.0 / v1.length + 1.0 / v2.length);
-          final tStat = se > 0 ? diff / se : 0.0;
+          // Subject-level means per cell avoid pseudo-replication from repeated
+          // sessions / channels; within-subject cell pairs use a paired test.
+          final c = _pairwiseContrast(
+            cellSubjectMeans[k1],
+            cellSubjectMeans[k2],
+            cellValues[k1] ?? const [],
+            cellValues[k2] ?? const [],
+          );
+          if (c == null) continue;
+          final m1 = c.mean1;
+          final m2 = c.mean2;
+          final diff = c.diff;
+          final df = c.df;
+          final se = c.se;
+          final tStat = c.t;
           final rawP = StatMath.studentTPValue(tStat, df);
-          final cohenD = sp > 0 ? diff / sp : 0.0;
+          final cohenD = c.d;
+          final v1 = List<double>.filled(c.n1, 0.0);
+          final v2 = List<double>.filled(c.n2, 0.0);
 
           rawPosthocs.add({
             'metric': metric,
@@ -1037,7 +1309,8 @@ class GroupStatsEngine {
             'diff': diff,
             'se': se,
             't_stat': tStat,
-            'df': df.toInt(),
+            'df': double.parse(df.toStringAsFixed(2)),
+            'test': c.test,
             'p_raw': rawP,
             'cohen_d': cohenD,
             'n_a': v1.length,
@@ -1198,7 +1471,7 @@ class GroupStatsEngine {
       // Add to metric results
       resultsList.add({
         'metric': metric,
-        'model_type': modelType,
+        'model_type': '$modelType$modelNote',
         'n_obs': totalN,
         'n_subjects': subjectSet.isNotEmpty ? subjectSet.length : totalN,
         'is_macroarchitecture': isMacro,

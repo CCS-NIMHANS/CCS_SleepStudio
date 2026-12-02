@@ -1104,40 +1104,45 @@ fn main() -> Result<()> {
         return handle_cap_cli(raw_args);
     }
     if raw_args[0] == "--pops-debug" {
-        // analyse-nidra --pops-debug <edf> <eeg> <ref|-> <out.tsv>
-        let a: Vec<String> = raw_args.iter().map(|x| x.to_string_lossy().to_string()).collect();
-        if a.len() < 5 {
-            bail!("usage: --pops-debug <edf> <eeg> <ref|-> <out.tsv>");
-        }
-        let mut wanted = vec![a[2].clone()];
-        if a[3] != "-" {
-            wanted.push(a[3].clone());
-        }
-        let data = analyse_nidra::edf::read_selected(Path::new(&a[1]), &wanted)?;
-        let mut sig = data.data_uv[0].clone();
-        if data.data_uv.len() > 1 {
-            for (x, r) in sig.iter_mut().zip(&data.data_uv[1]) {
-                *x -= r;
+        #[cfg(not(feature = "pops"))]
+        bail!("--pops-debug requires the `pops` feature (GPL-3.0). See docs/LICENSING.md.");
+        #[cfg(feature = "pops")]
+        {
+            // analyse-nidra --pops-debug <edf> <eeg> <ref|-> <out.tsv>
+            let a: Vec<String> = raw_args.iter().map(|x| x.to_string_lossy().to_string()).collect();
+            if a.len() < 5 {
+                bail!("usage: --pops-debug <edf> <eeg> <ref|-> <out.tsv>");
             }
-        }
-        let model = analyse_nidra::staging::pops::PopsModel::load_default()?;
-        let (kept, x, labels) = analyse_nidra::staging::pops::debug_features(&sig, data.sfreq, &model);
-        let probs = analyse_nidra::staging::pops::score_pops_channel(&sig, data.sfreq, &model)?;
-        let mut out = String::from("E\t");
-        out.push_str(&labels.join("\t"));
-        out.push_str("\tPW\tPN1\tPN2\tPN3\tPR\n");
-        for (k, e) in kept.iter().enumerate() {
-            out.push_str(&format!("{}", e + 1));
-            for v in &x[k] {
-                out.push_str(&format!("\t{v}"));
+            let mut wanted = vec![a[2].clone()];
+            if a[3] != "-" {
+                wanted.push(a[3].clone());
             }
-            for v in probs[*e] {
-                out.push_str(&format!("\t{v}"));
+            let data = analyse_nidra::edf::read_selected(Path::new(&a[1]), &wanted)?;
+            let mut sig = data.data_uv[0].clone();
+            if data.data_uv.len() > 1 {
+                for (x, r) in sig.iter_mut().zip(&data.data_uv[1]) {
+                    *x -= r;
+                }
             }
-            out.push('\n');
+            let model = analyse_nidra::staging::pops::PopsModel::load_default()?;
+            let (kept, x, labels) = analyse_nidra::staging::pops::debug_features(&sig, data.sfreq, &model);
+            let probs = analyse_nidra::staging::pops::score_pops_channel(&sig, data.sfreq, &model)?;
+            let mut out = String::from("E\t");
+            out.push_str(&labels.join("\t"));
+            out.push_str("\tPW\tPN1\tPN2\tPN3\tPR\n");
+            for (k, e) in kept.iter().enumerate() {
+                out.push_str(&format!("{}", e + 1));
+                for v in &x[k] {
+                    out.push_str(&format!("\t{v}"));
+                }
+                for v in probs[*e] {
+                    out.push_str(&format!("\t{v}"));
+                }
+                out.push('\n');
+            }
+            std::fs::write(&a[4], out)?;
+            return Ok(());
         }
-        std::fs::write(&a[4], out)?;
-        return Ok(());
     }
 
     let cli = parse_cli(raw_args)?;

@@ -3,6 +3,12 @@ name = "analyse-nidra"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+# GPL-3.0 component (Luna POPS port + model files). Disable for a pure-MIT build:
+#   cargo build --release --no-default-features
+default = ["pops"]
+pops = []
+
 [dependencies]
 anyhow = "1.0"
 nalgebra = "0.32"

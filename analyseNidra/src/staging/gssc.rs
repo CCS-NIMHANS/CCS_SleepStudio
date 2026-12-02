@@ -250,7 +250,7 @@ pub fn prepare_gssc_channel(signal: &[f64], sfreq: f64) -> Result<Vec<f32>> {
 
     // Apply 0.3-35 Hz bandpass filter (matches Python scorer.py: raw.filter(0.3, 35.0))
     let sig_bp = if (sfreq - 125.0).abs() < 0.5 {
-        let taps: Vec<f64> = serde_json::from_str(include_str!("../../assets/models/usleep/mne_filter_taps_125hz.json"))
+        let taps: Vec<f64> = serde_json::from_str(include_str!("../../assets/mne_filter_taps_125hz.json"))
             .unwrap_or_default();
         if !taps.is_empty() {
             mne_overlap_add(signal, &taps)
@@ -272,7 +272,7 @@ pub fn prepare_gssc_channel(signal: &[f64], sfreq: f64) -> Result<Vec<f32>> {
     // Taps were exported from MNE with: filter_data(sfreq=100, l_freq=None, h_freq=30.0)
     static LOWPASS_30HZ_TAPS: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
     let lowpass_taps = LOWPASS_30HZ_TAPS.get_or_init(|| {
-        let json = include_str!("../../assets/models/gssc/mne_lowpass_30hz_taps_100hz.json");
+        let json = include_str!("../../assets/mne_lowpass_30hz_taps_100hz.json");
         serde_json::from_str::<Vec<f64>>(json).expect("Failed to parse 30Hz lowpass taps")
     });
     let sig_100 = mne_overlap_add(&sig_100, lowpass_taps);

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// This file is a port of Luna's POPS (https://github.com/remnrem/luna-base, GPL-3.0) and is
+// therefore distributed under GPL-3.0. See docs/LICENSING.md and LICENSES/GPL-3.0.txt.
 //! Native port of Luna's POPS stager (`RUN-POPS lib=s2`), replacing the
 //! lunapi dependency of the retired Python backend.
 //!

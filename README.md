@@ -411,3 +411,17 @@ iscc windows/installer.iss
   *Department of Neurophysiology*,  
   **National Institute of Mental Health and Neurosciences (NIMHANS)**, Bengaluru, India.  
   *Advancing scientific inquiry and clinical methodologies in sleep medicine, neurophysiology, consciousness states, and computational neuroscience.*
+
+---
+
+## License
+
+CCS Sleep Studio is released under the [MIT License](LICENSE), **except** the optional Luna POPS sleep stager (`analyseNidra/src/staging/pops.rs` and `analyseNidra/assets/models/pops/`), which is derived from [Luna](https://github.com/remnrem/luna-base) and is licensed **GPL-3.0**.
+
+| Edition / build | Contains POPS? | Licence of the distributed binary |
+| :--- | :--- | :--- |
+| Source tree (all files except the POPS component) | no | MIT |
+| Source build with `--no-default-features` (MIT-only) | no | MIT |
+| Default build and the **Full** installers | yes | GPL-3.0 (combined work; see [`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)) |
+
+See [`docs/LICENSING.md`](docs/LICENSING.md) for details and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for all third-party components.

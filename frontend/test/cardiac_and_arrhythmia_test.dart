@@ -96,4 +96,101 @@ void main() {
       expect(result.allEvents, isNotEmpty);
     });
   });
+
+  group('Adaptive R-peak detection and ectopic classification', () {
+    const fs = 250.0;
+
+    // Builds an ECG from beat times (s) and per-beat shape (narrow/wide).
+    List<double> synth(List<double> beatTimes, List<bool> wide,
+        {double seconds = 0, List<List<double>> bursts = const []}) {
+      final n = ((seconds > 0 ? seconds : beatTimes.last + 2) * fs).round();
+      final x = List<double>.filled(n, 0.0);
+      for (var i = 0; i < n; i++) {
+        x[i] = 0.03 * math.sin(2 * math.pi * 0.25 * i / fs);
+      }
+      for (var b = 0; b < beatTimes.length; b++) {
+        final c = beatTimes[b] * fs;
+        final sigma = wide[b] ? 0.030 * fs : 0.010 * fs;
+        final amp = wide[b] ? -2.2 : 1.2;
+        for (var i = math.max(0, (c - 6 * sigma).round());
+            i < math.min(n, (c + 6 * sigma).round());
+            i++) {
+          final d = (i - c) / sigma;
+          x[i] += amp * math.exp(-0.5 * d * d);
+          // T wave
+          final dt = (i - (c + 0.28 * fs)) / (0.04 * fs);
+          x[i] += (wide[b] ? -0.2 : 0.25) * math.exp(-0.5 * dt * dt);
+        }
+      }
+      for (final bu in bursts) {
+        for (var i = (bu[0] * fs).round(); i < (bu[1] * fs).round() && i < n; i++) {
+          x[i] += bu[2] * math.sin(2 * math.pi * 20 * i / fs);
+        }
+      }
+      return x;
+    }
+
+    test('premature narrow beat with sinus shape is a PAC, not a PVC', () {
+      final t = <double>[];
+      var cur = 1.0;
+      for (var k = 0; k < 60; k++) {
+        t.add(cur);
+        cur += (k == 30) ? 0.6 : 1.0; // one early, non-compensated beat
+      }
+      final ecg = synth(t, List<bool>.filled(t.length, false));
+      final r = AasmCardiacAnalyzer.analyze(
+          ecgSamples: ecg, sampleRate: fs, channelName: 'ECG');
+      expect(r.pacEvents.length, 1);
+      expect(r.pvcEvents, isEmpty);
+    });
+
+    test('premature wide inverted beat is a PVC, not a PAC', () {
+      final t = <double>[];
+      final w = <bool>[];
+      var cur = 1.0;
+      for (var k = 0; k < 60; k++) {
+        t.add(cur);
+        w.add(k == 31);
+        cur += (k == 30) ? 0.55 : (k == 31 ? 1.45 : 1.0); // compensatory pause
+      }
+      final ecg = synth(t, w);
+      final r = AasmCardiacAnalyzer.analyze(
+          ecgSamples: ecg, sampleRate: fs, channelName: 'ECG');
+      expect(r.pvcEvents.length, 1);
+      expect(r.pacEvents, isEmpty);
+    });
+
+    test('T waves are not counted as extra beats', () {
+      final t = [for (var k = 0; k < 80; k++) 1.0 + 0.8 * k];
+      final ecg = synth(t, List<bool>.filled(t.length, false));
+      final peaks = AasmCardiacAnalyzer.detectRPeaks(ecg, fs);
+      expect((peaks.length - 80).abs() <= 1, true);
+    });
+
+    test('detector re-acquires after a high-amplitude artefact burst', () {
+      final t = [for (var k = 0; k < 100; k++) 1.0 + 0.8 * k];
+      final ecg = synth(t, List<bool>.filled(t.length, false),
+          bursts: [
+            [30.0, 34.0, 12.0]
+          ]);
+      final peaks = AasmCardiacAnalyzer.detectRPeaks(ecg, fs);
+      // beats after the burst (t > 36 s) must still be found
+      final late = peaks.where((p) => p / fs > 36.0).length;
+      final expected = t.where((x) => x > 36.0).length;
+      expect(late >= expected - 2, true);
+    });
+
+    test('asystole pause of >= 3 s is reported', () {
+      final t = <double>[];
+      var cur = 1.0;
+      for (var k = 0; k < 40; k++) {
+        t.add(cur);
+        cur += (k == 20) ? 3.6 : 0.9;
+      }
+      final ecg = synth(t, List<bool>.filled(t.length, false));
+      final r = AasmCardiacAnalyzer.analyze(
+          ecgSamples: ecg, sampleRate: fs, channelName: 'ECG');
+      expect(r.asystoleEvents.length, 1);
+    });
+  });
 }

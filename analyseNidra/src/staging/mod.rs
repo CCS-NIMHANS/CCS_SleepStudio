@@ -2,7 +2,9 @@ pub mod assets;
 pub mod gssc;
 pub mod model;
 pub mod physioex;
+#[cfg(feature = "pops")]
 pub mod pops;
+#[cfg(feature = "pops")]
 mod src_fastest_coeffs;
 pub mod scorer;
 pub mod sleepgpt;
