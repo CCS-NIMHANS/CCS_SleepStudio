@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'analyse_options.dart';
 import 'autoscore_command.dart';
+import 'model_packs_dialog.dart';
 import 'models.dart';
 import 'rem_detection.dart';
 
@@ -1333,6 +1334,17 @@ class _AutoScoringDialogState extends State<AutoScoringDialog> {
                             if (v != null) setState(() => _algorithm = v);
                           },
                         ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => showModelPacksDialog(context),
+                            icon: const Icon(
+                              Icons.download_for_offline_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Manage model packs…'),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -2231,7 +2243,18 @@ class _BatchAutoScoringDialogState extends State<BatchAutoScoringDialog> {
                   if (v != null) setState(() => _algorithm = v);
                 },
               ),
-              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => showModelPacksDialog(context),
+                  icon: const Icon(
+                    Icons.download_for_offline_outlined,
+                    size: 16,
+                  ),
+                  label: const Text('Manage model packs…'),
+                ),
+              ),
+              const SizedBox(height: 8),
               // Correction Selection
               const Text(
                 'Sequence Correction',

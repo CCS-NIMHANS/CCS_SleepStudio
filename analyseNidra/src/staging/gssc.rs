@@ -564,6 +564,10 @@ mod tests {
 
     #[test]
     fn test_gssc_night_parity() -> Result<()> {
+        if crate::staging::assets::find_model_file("gssc/gssc_gru.onnx").is_none() {
+            println!("GSSC model pack not installed, skipping parity test.");
+            return Ok(());
+        }
         let edf_path = PathBuf::from("../SamplePSGData/Data/AS_CNT_08_Night1.edf")
             .canonicalize()
             .or_else(|_| PathBuf::from("SamplePSGData/Data/AS_CNT_08_Night1.edf").canonicalize())

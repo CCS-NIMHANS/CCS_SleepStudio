@@ -42,6 +42,7 @@ import 'timeline_painter.dart';
 import 'group_statistics.dart';
 import 'montage_dialog.dart';
 import 'legacy_file_migration.dart';
+import 'model_packs_dialog.dart';
 import 'rem_detection.dart';
 import 'cardiac_analysis.dart';
 import 'pattern_search.dart';
@@ -8527,6 +8528,10 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               label: 'Apply SleepGPT correction to current hypnogram…',
               onSelected: _applySleepGptToCurrentHypnogram,
             ),
+            PlatformMenuItem(
+              label: 'Manage Model Packs…',
+              onSelected: () => showModelPacksDialog(context),
+            ),
           ],
           PlatformMenuItem(label: 'Save to…', onSelected: _saveScoring),
         ],
@@ -9018,6 +9023,10 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                   child: const Text(
                     'Apply SleepGPT correction to current hypnogram…',
                   ),
+                ),
+                MenuItemButton(
+                  onPressed: () => showModelPacksDialog(context),
+                  child: const Text('Manage Model Packs…'),
                 ),
               ],
               const Divider(height: 1),
@@ -10993,7 +11002,18 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                                 }
                               },
                             ),
-                            const SizedBox(height: 16),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton.icon(
+                                onPressed: () => showModelPacksDialog(context),
+                                icon: const Icon(
+                                  Icons.download_for_offline_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Manage model packs…'),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
                             DropdownButtonFormField<String>(
                               isExpanded: true,
                               value: _batchStagingCorrection,

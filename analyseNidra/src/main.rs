@@ -1086,6 +1086,24 @@ fn main() -> Result<()> {
     }) {
         return handle_apply_sleepgpt_cli(raw_args);
     }
+    if raw_args[0] == "--model-packs" {
+        println!("{}", analyse_nidra::model_packs::status_json()?);
+        return Ok(());
+    }
+    if raw_args[0] == "--install-model-pack" {
+        let id = raw_args.get(1).context("usage: --install-model-pack <id> [--accept-license]")?;
+        let accepted = raw_args.iter().any(|a| a == "--accept-license");
+        analyse_nidra::model_packs::install(&id.to_string_lossy(), accepted, &mut |m| eprintln!("{m}"))?;
+        println!("installed");
+        return Ok(());
+    }
+    if raw_args[0] == "--export-model-packs" {
+        let out = raw_args.get(1).context("usage: --export-model-packs <out_dir> [models_root]")?;
+        let root = raw_args.get(2).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/models"));
+        let n = analyse_nidra::model_packs::export_for_release(&root, Path::new(out))?;
+        println!("exported {n} files");
+        return Ok(());
+    }
     if raw_args[0] == "--list-signals" {
         let path = raw_args.get(1).context("usage: --list-signals <recording.edf>")?;
         println!("{}", analyse_nidra::psg::list_signals_json(Path::new(path))?);

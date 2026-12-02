@@ -4,7 +4,7 @@
 
 ## The issue
 
-CCS Sleep Studio is MIT-licensed. The Luna POPS sleep stager (`analyseNidra/src/staging/pops.rs`, `assets/models/pops/*`) is a port of code and model resources from Luna (`remnrem/luna-base`), which is licensed **GPL-3.0** (the upstream `LICENSE.txt` is GPL v3, 29 June 2007, with no additional permissions). A port is a derivative work, so the POPS files must be distributed under GPL-3.0. Any binary that contains them (statically linked into `analyse-nidra`) is then a combined work that must be distributed as a whole under GPL-3.0, with the corresponding source available. MIT, BSD and Apache-2.0 components can be combined into a GPL-3.0 work; the reverse is not possible.
+CCS Sleep Studio is MIT-licensed. The Luna POPS sleep stager (`analyseNidra/src/staging/pops.rs`, its model files (distributed as the optional `pops` model pack, not in this repository)) is a port of code and model resources from Luna (`remnrem/luna-base`), which is licensed **GPL-3.0** (the upstream `LICENSE.txt` is GPL v3, 29 June 2007, with no additional permissions). A port is a derivative work, so the POPS files must be distributed under GPL-3.0. Any binary that contains them (statically linked into `analyse-nidra`) is then a combined work that must be distributed as a whole under GPL-3.0, with the corresponding source available. MIT, BSD and Apache-2.0 components can be combined into a GPL-3.0 work; the reverse is not possible.
 
 Earlier versions of `THIRD_PARTY_NOTICES.md` listed Luna as GPL-2.0; that was incorrect.
 
@@ -38,3 +38,7 @@ JOSS requires an OSI-approved licence for the software under review. Both MIT an
 - [ ] Update `build.yml` so the Lite bundles use the `--no-default-features` binary; verify Lite does not contain `pops` strings or model files.
 - [ ] Add `LICENSES/GPL-3.0.txt` and a source-offer line to the Full installers and About dialog.
 - [ ] Confirm the licences marked "confirm" in `THIRD_PARTY_NOTICES.md`.
+
+## Trained model weights
+
+Trained staging weights other than the YASA classifiers are not part of this repository. They are optional model packs installed by the user under their own licences; see [`MODEL_LICENSING.md`](MODEL_LICENSING.md). Whether a combined work arises when a user loads separately licensed weights at run time is not settled law; maintainers should have counsel confirm this before release.

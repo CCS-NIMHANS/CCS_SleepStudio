@@ -556,9 +556,24 @@ pub fn score_recording(edf_path: &Path, opts: &StageOptions) -> Result<SleepStag
     }
 
     let mut postfix = algo.clone();
-    if use_sleepgpt && n_epochs >= 5 {
+    let sleepgpt_weights = if use_sleepgpt && n_epochs >= 5 {
+        match SleepGptModel::resolve_weights() {
+            Ok(p) => Some(p),
+            Err(_) => {
+                eprintln!(
+                    "WARNING: SleepGPT model pack is not installed; sequence correction skipped. \
+                     Install it with `analyse-nidra --install-model-pack sleepgpt --accept-license`."
+                );
+                println!("WARNING SleepGPT model pack not installed; sequence correction skipped.");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    if let Some(weights_path) = sleepgpt_weights {
         println!("PROGRESS 0.87 Applying SleepGPT sequence correction...");
-        let gpt = SleepGptModel::load_from_json(&SleepGptModel::resolve_weights()?)?;
+        let gpt = SleepGptModel::load_from_json(&weights_path)?;
         let corrected = run_sleepgpt_correction(
             &gpt,
             &all_probs,

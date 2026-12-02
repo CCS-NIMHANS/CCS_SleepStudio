@@ -27,6 +27,8 @@ pub fn models_root_candidates() -> Vec<PathBuf> {
             roots.push(PathBuf::from(env_dir.trim()));
         }
     }
+    // User-installed model packs (downloaded on demand; see `crate::model_packs`).
+    roots.push(crate::model_packs::packs_dir());
     if let Ok(exe) = std::env::current_exe() {
         let exe = exe.canonicalize().unwrap_or(exe);
         if let Some(dir) = exe.parent() {
@@ -85,7 +87,7 @@ pub fn require_model_file(relative: &str, what: &str) -> Result<PathBuf> {
         .join("\n");
     bail!(
         "{what} not found (looked for models/{relative}).\n\
-         Install the Full build, or set {MODELS_ENV} to the folder that contains the \
+         If this model is an optional download, install its model pack (`analyse-nidra --model-packs` lists them, `--install-model-pack <id> --accept-license` installs one), or set {MODELS_ENV} to the folder that contains the \
          bundled `models` tree. Searched:\n{searched}"
     )
 }

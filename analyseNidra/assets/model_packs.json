@@ -1,0 +1,282 @@
+{
+ "schema": 1,
+ "base_url": "https://github.com/CCS-NIMHANS/CCS_SleepStudio_ModelPacks/releases/download/models-v1/",
+ "bundled": [
+  "yasa"
+ ],
+ "packs": [
+  {
+   "id": "gssc",
+   "name": "GSSC (Greifswald Sleep Stage Classifier)",
+   "algorithm": "gssc",
+   "licence": "AGPL-3.0",
+   "licence_url": "https://github.com/jshanna100/gssc/blob/master/LICENSE",
+   "upstream": "https://github.com/jshanna100/gssc",
+   "citation": "Hanna J, Flöel A (2023). A framework for the training of single-channel sleep staging models. Sleep Medicine",
+   "terms": "Code and trained weights are released under the GNU Affero General Public License v3. The weights in this pack are an ONNX conversion and remain under AGPL-3.0. Using or redistributing them is subject to that licence.",
+   "commercial_use": false,
+   "files": [
+    {
+     "path": "gssc/gssc_both_dynshape.onnx",
+     "sha256": "871047d9a2132c24424e54a1d01abe44e5087a3db15c7aaf7d53f95a9c52395b",
+     "bytes": 34808274
+    },
+    {
+     "path": "gssc/gssc_eeg_dynshape.onnx",
+     "sha256": "370f5c164cb7e20f337fdeecae2a9da10e3002a673070f24bb502be2f6d124df",
+     "bytes": 20289001
+    },
+    {
+     "path": "gssc/gssc_eog_dynshape.onnx",
+     "sha256": "04062e5653f13d3c8ac1644f018c8f8f737b56a19d3e3ac2eb6e0cbfd956fdd7",
+     "bytes": 6110344
+    },
+    {
+     "path": "gssc/gssc_gru.onnx",
+     "sha256": "760c7158998bafa24243074c7b17117d780a777d7dc8820864734153a2b82309",
+     "bytes": 23676704
+    },
+    {
+     "path": "gssc/gssc_test_vector.json",
+     "sha256": "b55d0dc7df5174722767285f879831d1e708fd23774948232627bff254276389",
+     "bytes": 1416
+    },
+    {
+     "path": "gssc/mne_lowpass_30hz_taps_100hz.json",
+     "sha256": "3855ac424ec312e88cc0fc0f509fd1ed6cabb51f5630f146cfc8ec66e7f0673e",
+     "bytes": 994
+    },
+    {
+     "path": "gssc/test_eeg.bin",
+     "sha256": "c7d3893fa450633997576b436315d9f09f9ec8e64bb29b45956e8f01c91f4fc1",
+     "bytes": 40960
+    },
+    {
+     "path": "gssc/test_eog.bin",
+     "sha256": "76be40f7752c4e2462134036cde42c2758b45230840c660f3fda9db08ed645cd",
+     "bytes": 40960
+    }
+   ]
+  },
+  {
+   "id": "tinysleepnet",
+   "name": "TinySleepNet",
+   "algorithm": "tinysleepnet",
+   "licence": "Apache-2.0 (upstream also states: academic and non-commercial use only)",
+   "licence_url": "https://github.com/akaraspt/tinysleepnet",
+   "upstream": "https://github.com/akaraspt/tinysleepnet",
+   "citation": "Supratak A, Guo Y (2020). TinySleepNet. EMBC 2020",
+   "terms": "The upstream README states both Apache-2.0 and \"For academic and non-commercial use only\". Treat the weights as academic, non-commercial research use only.",
+   "commercial_use": false,
+   "files": [
+    {
+     "path": "tinysleepnet/config.json",
+     "sha256": "765544103d4cf2b0dd50681206296e866c0b47b62eeaf4c54e7e2cf5587b0a19",
+     "bytes": 644
+    },
+    {
+     "path": "tinysleepnet/model.onnx",
+     "sha256": "cda1901b47477c8cd7c8c2b674cb7604b4f57b792793c6fd5dc6033cfeaacb4d",
+     "bytes": 48086
+    },
+    {
+     "path": "tinysleepnet/model.onnx.data",
+     "sha256": "dd2e09ea2955ad881b01b4abc53088e46f066cc38cb3f25db508a6504dc915d5",
+     "bytes": 6094848
+    },
+    {
+     "path": "tinysleepnet/psg_model.onnx",
+     "sha256": "075f3a82b6547c35c6b419e5e82eb0710b83d62954acd083a2f6fae99dcfc34d",
+     "bytes": 49245
+    },
+    {
+     "path": "tinysleepnet/psg_model.onnx.data",
+     "sha256": "8527e85ee481438776b9d90298cedfea172f6e5f1328de0be2bf699259648be6",
+     "bytes": 6094848
+    },
+    {
+     "path": "tinysleepnet/wearable_model.onnx",
+     "sha256": "18fdebd1f8445d6bf9c9d30886b42bc08acf3590f2c11f214d014ee6f9d7d4ff",
+     "bytes": 49310
+    },
+    {
+     "path": "tinysleepnet/wearable_model.onnx.data",
+     "sha256": "4e8f94fa720bd87bb9b86e21fdc705a8f183b98271e8a2a0bc8c6817d7ef715e",
+     "bytes": 6094848
+    }
+   ]
+  },
+  {
+   "id": "seqsleepnet",
+   "name": "SeqSleepNet (PhysioEx checkpoint)",
+   "algorithm": "seqsleepnet",
+   "licence": "Not stated for weights; upstream SeqSleepNet repository is CC-BY-NC-4.0",
+   "licence_url": "https://github.com/pquochuy/SeqSleepNet",
+   "upstream": "https://github.com/guidogagl/physioex",
+   "citation": "Phan H et al. (2019) SeqSleepNet. IEEE TNSRE; Gagliardi G (PhysioEx)",
+   "terms": "Trained on third-party sleep datasets whose data-use terms may restrict commercial use. Use for academic, non-commercial research only.",
+   "commercial_use": false,
+   "files": [
+    {
+     "path": "physioex/seqsleepnet.onnx",
+     "sha256": "84deb4abf61648b6cca349dc3253afe473a0f10c6f932c0b3d9843e5261b6808",
+     "bytes": 566993
+    },
+    {
+     "path": "physioex/seqsleepnet_test_input.bin",
+     "sha256": "76c937de0376347f95f2815e9527c8421946a6770656458afdc6b67eb37860c4",
+     "bytes": 314244
+    },
+    {
+     "path": "physioex/seqsleepnet_test_vector.json",
+     "sha256": "c23ee45f5d95507726e86566c06c7d202cc94d44d5c97b35f143b0573eefd1e2",
+     "bytes": 273
+    }
+   ]
+  },
+  {
+   "id": "sleeptransformer",
+   "name": "SleepTransformer (PhysioEx checkpoint)",
+   "algorithm": "sleeptransformer",
+   "licence": "Not stated for weights",
+   "licence_url": "https://github.com/pquochuy/sleep_transformer",
+   "upstream": "https://github.com/guidogagl/physioex",
+   "citation": "Phan H et al. (2022) SleepTransformer. IEEE TBME; Gagliardi G (PhysioEx)",
+   "terms": "Weight licence not stated; trained on third-party datasets (e.g. SHHS) with their own data-use agreements. Use for academic, non-commercial research only.",
+   "commercial_use": false,
+   "files": [
+    {
+     "path": "physioex/sleeptransformer.onnx",
+     "sha256": "30993b6a65e4f9ce2e34ac116b8247c849fcd2eb76fcc5e5ef59445229ab0cad",
+     "bytes": 13440384
+    },
+    {
+     "path": "physioex/sleeptransformer_test_input.bin",
+     "sha256": "51679ebca9f076be8ef2dc904c9192ebab1525aa2dd53111bdebc3624f28991f",
+     "bytes": 314244
+    },
+    {
+     "path": "physioex/sleeptransformer_test_vector.json",
+     "sha256": "0bc45be46d10aa1b8ec1f1c9392d68d0d50ddafc0e384fa58bff82784b3748cb",
+     "bytes": 274
+    }
+   ]
+  },
+  {
+   "id": "usleep",
+   "name": "U-Sleep (Braindecode tutorial checkpoint, experimental)",
+   "algorithm": "usleep",
+   "licence": "BSD-3-Clause code; weight provenance not stated",
+   "licence_url": "https://github.com/braindecode/braindecode",
+   "upstream": "https://github.com/braindecode/braindecode",
+   "citation": "Perslev M et al. (2021) U-Sleep. npj Digit Med",
+   "terms": "Experimental tutorial weights with unstated training data and near-chance agreement in our validation. Not recommended for research scoring.",
+   "commercial_use": false,
+   "experimental": true,
+   "files": [
+    {
+     "path": "usleep/mne_filter_taps_100hz.json",
+     "sha256": "4ffa861bd274408917845195ed054df366b6a6bbf5715c67e500da0ca5b43f46",
+     "bytes": 25973
+    },
+    {
+     "path": "usleep/mne_filter_taps_125hz.json",
+     "sha256": "73ac903beaa18d7c800f85bffb8b04ff7e9f8959f34bbea39f1ba066f770df06",
+     "bytes": 32353
+    },
+    {
+     "path": "usleep/usleep.onnx",
+     "sha256": "6958cdbd04777cfc23b5de620158ce863418032ae5cfca21bb37c2886e5e0c3d",
+     "bytes": 10053125
+    },
+    {
+     "path": "usleep/usleep_test_input.bin",
+     "sha256": "da53e2e15e6884f528fc61ed0055653e0b5376afd3e12a0dc7d06562e66cbd0f",
+     "bytes": 72000
+    },
+    {
+     "path": "usleep/usleep_test_vector.json",
+     "sha256": "bc48f7474f028d0da2f17d963e84f9dff9c632926d49c50cfd43d2675ed78543",
+     "bytes": 260
+    }
+   ]
+  },
+  {
+   "id": "pops",
+   "name": "Luna POPS (s2 model)",
+   "algorithm": "luna",
+   "licence": "GPL-3.0",
+   "licence_url": "https://github.com/remnrem/luna-base/blob/master/LICENSE.txt",
+   "upstream": "https://zzz.nyspi.org/luna/",
+   "citation": "Purcell S et al. (2024) POPS. Luna",
+   "requires_feature": "pops",
+   "terms": "GPL-3.0. Only usable in the GPL edition of CCS Sleep Studio (built with the `pops` feature).",
+   "commercial_use": true,
+   "files": [
+    {
+     "path": "pops/s2.ftr",
+     "sha256": "3430c9641636f6b332524fa45b0809528433e97a646160ddcbf876c888df1397",
+     "bytes": 3904
+    },
+    {
+     "path": "pops/s2.ranges",
+     "sha256": "c64759d675a02a0ace0cb6f0a710159bd4c083e4858ef7bda66d47c9c815cced",
+     "bytes": 4933
+    },
+    {
+     "path": "pops/s2.rspec1.svd",
+     "sha256": "effb3de8c08af57a86da0f8b09edd02ef0134ec0bb76c4a78b49a58bb4d33afd",
+     "bytes": 4030
+    },
+    {
+     "path": "pops/s2.rspec2.svd",
+     "sha256": "794a293da619c02c9bbcd3fdfd56028a45b5e2d7d1567863621517f34b7ce032",
+     "bytes": 4025
+    },
+    {
+     "path": "pops/s2.spec1.svd",
+     "sha256": "59d9b0c7c4cc314b38757b91143dd4684885aab42bbfc7ecce091ecdd0739ea5",
+     "bytes": 5952
+    },
+    {
+     "path": "pops/s2.spec2.svd",
+     "sha256": "13297d7b2c5aee6c68aeac5ecaca258aa9330c119ed914781a123341916b7562",
+     "bytes": 6049
+    },
+    {
+     "path": "pops/s2_trees.txt",
+     "sha256": "f35572f41bc94184a0e92540fc25404917a8766ee72fbc51b17887a655d8aa2e",
+     "bytes": 18081167
+    }
+   ]
+  },
+  {
+   "id": "sleepgpt",
+   "name": "SleepGPT (sequence refinement)",
+   "algorithm": "sleepgpt",
+   "licence": "Apache-2.0 code; weight licence not stated",
+   "licence_url": "https://github.com/yuty2009/sleepgpt",
+   "upstream": "https://github.com/yuty2009/sleepgpt",
+   "citation": "Yu T et al. (2024) SleepGPT",
+   "terms": "Code is Apache-2.0. The pretrained weights have no stated licence and were trained on sleep cohorts with their own data-use terms. Use for academic research only unless the authors confirm otherwise.",
+   "commercial_use": false,
+   "files": [
+    {
+     "path": "sleepgpt/sleepgpt.onnx",
+     "sha256": "69281fc68707c2a557044a8f94cd7e3d9dfc08d30d3b1cbd05b011da580afbd3",
+     "bytes": 483571
+    },
+    {
+     "path": "sleepgpt/sleepgpt_weights.json",
+     "sha256": "ee0639d381865c5342cdc01ba7e1039cc96b63d4db9779d20dd39a24dabd392f",
+     "bytes": 1882863
+    },
+    {
+     "path": "sleepgpt/test_vector.json",
+     "sha256": "0361fb48ed99932381ba2fd049048306238ae0dde284dfdb34cedd15edce1a25",
+     "bytes": 323
+    }
+   ]
+  }
+ ]
+}
