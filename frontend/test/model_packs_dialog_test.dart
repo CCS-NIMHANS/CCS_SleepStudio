@@ -150,10 +150,12 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('Unavailable in MIT build'),
         200,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ),
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       expect(find.text('Unavailable in MIT build'), findsOneWidget);
     },
