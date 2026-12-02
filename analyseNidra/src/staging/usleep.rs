@@ -163,7 +163,7 @@ pub fn score_usleep_recording(
 
     // Filter using exact MNE firwin taps
     let eeg_filt = if (sfreq - 125.0).abs() < 0.5 {
-        let taps: Vec<f64> = serde_json::from_str(include_str!("../../assets/models/usleep/mne_filter_taps_125hz.json"))
+        let taps: Vec<f64> = serde_json::from_str(include_str!("../../assets/mne_filter_taps_125hz.json"))
             .unwrap_or_default();
         if !taps.is_empty() {
             mne_overlap_add(eeg, &taps)
@@ -176,7 +176,7 @@ pub fn score_usleep_recording(
 
     let eog_filt = eog.map(|sig| {
         if (sfreq - 125.0).abs() < 0.5 {
-            let taps: Vec<f64> = serde_json::from_str(include_str!("../../assets/models/usleep/mne_filter_taps_125hz.json"))
+            let taps: Vec<f64> = serde_json::from_str(include_str!("../../assets/mne_filter_taps_125hz.json"))
                 .unwrap_or_default();
             if !taps.is_empty() {
                 mne_overlap_add(sig, &taps)

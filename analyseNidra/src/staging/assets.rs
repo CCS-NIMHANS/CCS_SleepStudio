@@ -106,8 +106,13 @@ mod tests {
 
     #[test]
     fn dev_models_are_found() {
-        assert!(find_model_file("gssc/gssc_gru.onnx").is_some());
         assert!(find_model_file("yasa/clf_eeg_lgb_0.5.0.json").is_some());
+        if Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets/models/gssc/gssc_gru.onnx")
+            .exists()
+        {
+            assert!(find_model_file("gssc/gssc_gru.onnx").is_some());
+        }
     }
 
     #[test]

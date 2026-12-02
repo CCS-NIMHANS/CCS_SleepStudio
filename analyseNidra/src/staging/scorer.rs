@@ -363,12 +363,18 @@ fn score_montage(
             progress(0.2, "Running GSSC");
             score_gssc_recording(&eeg.signal, eog, eeg.sfreq, &model)
         }
+        #[cfg(feature = "pops")]
         "luna" => {
             progress(0.0, "Loading Luna POPS model");
             let model = super::pops::PopsModel::load_default()?;
             progress(0.2, "Computing POPS features");
             super::pops::score_pops_channel(&eeg.signal, eeg.sfreq, &model)
         }
+        #[cfg(not(feature = "pops"))]
+        "luna" => anyhow::bail!(
+            "Luna POPS is a GPL-3.0 component that is not included in this build. \
+             Use the Full (GPL-3.0) edition, or rebuild with `--features pops`. See docs/LICENSING.md."
+        ),
         _ => {
             progress(0.0, "Loading TinySleepNet model");
             let model = StagingModel::load_from_path(&StagingModel::resolve_model(None)?)?;

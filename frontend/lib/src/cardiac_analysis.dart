@@ -101,44 +101,218 @@ class AasmCardiacAnalyzer {
       integrated[i] = sum / winLen;
     }
 
-    // 4. Adaptive thresholding & refractory peak lockout (min 300 ms = max 200 bpm)
-    var meanVal = 0.0;
-    for (var i = 0; i < integrated.length; i += 16) {
-      meanVal += integrated[i];
-    }
-    meanVal /= (integrated.length / 16).ceil();
-
-    final thresh = meanVal * 1.5;
-    final refractorySamples = (0.30 * sampleRate).round();
-    final peaks = <int>[];
-    var lastPeak = -refractorySamples;
-
-    for (var i = 2; i < integrated.length - 2; i++) {
-      if (integrated[i] > thresh &&
+    // 4. Pan-Tompkins adaptive dual thresholds with search-back and T-wave
+    //    discrimination (Pan & Tompkins 1985), on the integrated signal.
+    final n = integrated.length;
+    final minDist = (0.20 * sampleRate).round();
+    final twaveWin = (0.36 * sampleRate).round();
+    // Candidate local maxima (plateau-safe), >= minDist apart (keep larger).
+    final cand = <int>[];
+    for (var i = 2; i < n - 2; i++) {
+      if (integrated[i] > 0 &&
           integrated[i] >= integrated[i - 1] &&
+          integrated[i] > integrated[i + 1] &&
           integrated[i] >= integrated[i - 2] &&
-          integrated[i] >= integrated[i + 1] &&
-          integrated[i] >= integrated[i + 2]) {
-        if (i - lastPeak >= refractorySamples) {
-          // Snap to actual raw ECG peak within +/- 50 ms
-          final searchRadius = (0.05 * sampleRate).round();
-          final s1 = math.max(0, i - searchRadius);
-          final s2 = math.min(signal.length - 1, i + searchRadius);
-          var bestIdx = i;
-          var bestAmp = signal[i].abs();
-          for (var j = s1; j <= s2; j++) {
-            if (signal[j].abs() > bestAmp) {
-              bestAmp = signal[j].abs();
-              bestIdx = j;
+          integrated[i] > integrated[i + 2]) {
+        if (cand.isNotEmpty && i - cand.last < minDist) {
+          if (integrated[i] > integrated[cand.last]) cand[cand.length - 1] = i;
+        } else {
+          cand.add(i);
+        }
+      }
+    }
+    if (cand.isEmpty) return const [];
+
+    // Initialise signal/noise peak levels from the first ~2 s.
+    final initEnd = math.min(n, (2 * sampleRate).round());
+    var initMax = 0.0, initMean = 0.0;
+    for (var i = 0; i < initEnd; i++) {
+      if (integrated[i] > initMax) initMax = integrated[i];
+      initMean += integrated[i];
+    }
+    initMean /= initEnd;
+    var spki = 0.25 * initMax;
+    var npki = 0.5 * initMean;
+    var thr1 = npki + 0.25 * (spki - npki);
+
+    final qrs = <int>[]; // accepted integrated-peak indices
+    final rrRecent = <double>[];
+    var lastSlope = 0.0;
+
+    double slopeAt(int i) {
+      var m = 0.0;
+      final lo = math.max(1, i - (0.075 * sampleRate).round());
+      for (var j = lo; j <= i; j++) {
+        final d = (filtered[j] - filtered[j - 1]).abs();
+        if (d > m) m = d;
+      }
+      return m;
+    }
+
+    void accept(int i, {bool searchBack = false}) {
+      if (qrs.isNotEmpty) {
+        rrRecent.add((i - qrs.last).toDouble());
+        if (rrRecent.length > 8) rrRecent.removeAt(0);
+      }
+      qrs.add(i);
+      lastSlope = slopeAt(i);
+      final w = searchBack ? 0.25 : 0.125;
+      // Clip artefact-sized peaks so a single burst cannot lock the threshold.
+      final clipped = math.min(integrated[i], 3.0 * spki);
+      spki = w * clipped + (1 - w) * spki;
+    }
+
+    for (var k = 0; k < cand.length; k++) {
+      final i = cand[k];
+      final pk = integrated[i];
+      if (pk > thr1) {
+        if (qrs.isNotEmpty && i - qrs.last < twaveWin) {
+          // Possible T wave: require slope at least half of previous QRS slope.
+          if (slopeAt(i) < 0.5 * lastSlope) {
+            npki = 0.125 * pk + 0.875 * npki;
+            thr1 = npki + 0.25 * (spki - npki);
+            continue;
+          }
+        }
+        accept(i);
+      } else {
+        npki = 0.125 * pk + 0.875 * npki;
+      }
+      thr1 = npki + 0.25 * (spki - npki);
+
+      // Recovery: after > 2.5 s without a beat, relax the signal level so the
+      // detector re-acquires after high-amplitude artefact.
+      if (qrs.isNotEmpty && i - qrs.last > (2.5 * sampleRate)) {
+        spki = math.max(npki * 2.0, 0.7 * spki);
+        thr1 = npki + 0.25 * (spki - npki);
+        if (pk > thr1 && i - qrs.last >= minDist) accept(i);
+      }
+
+      // Search-back when no beat for 166 % of the recent mean RR interval.
+      if (rrRecent.length >= 2 && qrs.isNotEmpty) {
+        var mean = 0.0;
+        for (final r in rrRecent) {
+          mean += r;
+        }
+        mean /= rrRecent.length;
+        final next = k + 1 < cand.length ? cand[k + 1] : n;
+        if (next - qrs.last > 1.66 * mean) {
+          // Pick the largest sub-threshold candidate between last beat and now.
+          var best = -1;
+          var bestV = 0.5 * thr1;
+          for (var m = k; m >= 0 && cand[m] > qrs.last + minDist; m--) {
+            if (integrated[cand[m]] > bestV &&
+                cand[m] - qrs.last >= minDist) {
+              bestV = integrated[cand[m]];
+              best = cand[m];
             }
           }
-          peaks.add(bestIdx);
-          lastPeak = i;
+          if (best > qrs.last) {
+            accept(best, searchBack: true);
+            thr1 = npki + 0.25 * (spki - npki);
+          }
         }
       }
     }
 
+    // Snap each accepted integrated peak back to the true raw ECG R-peak
+    // (largest absolute deflection of the band-passed signal within the
+    // integration window preceding the integrator maximum).
+    final peaks = <int>[];
+    final back = winLen + (0.05 * sampleRate).round();
+    final fwd = (0.05 * sampleRate).round();
+    for (final i in qrs) {
+      final s1 = math.max(0, i - back);
+      final s2 = math.min(signal.length - 1, i + fwd);
+      var bestIdx = i;
+      var bestAmp = -1.0;
+      for (var j = s1; j <= s2; j++) {
+        final amp = filtered[j].abs();
+        if (amp > bestAmp) {
+          bestAmp = amp;
+          bestIdx = j;
+        }
+      }
+      // Refine on raw signal within +/- 40 ms of the filtered extremum.
+      final r = (0.04 * sampleRate).round();
+      var rawBest = bestIdx;
+      var rawAmp = -1.0;
+      for (var j = math.max(0, bestIdx - r);
+          j <= math.min(signal.length - 1, bestIdx + r);
+          j++) {
+        final amp = (signal[j] - signal[bestIdx]).abs() + signal[j].abs() * 0;
+        final a2 = signal[j].abs();
+        if (a2 > rawAmp) {
+          rawAmp = a2;
+          rawBest = j;
+        }
+        if (amp < 0) break;
+      }
+      peaks.add(rawBest);
+    }
+
     return peaks;
+  }
+
+  /// Pearson correlation between the beat at [idx] (+/-100 ms around the R
+  /// peak) and the mean of up to 8 neighbouring normally-timed beats.
+  /// Returns null when fewer than 3 reference beats are available.
+  static double? _templateCorrelation(
+    List<double> sig,
+    List<int> r,
+    int idx,
+    List<double> rrSec,
+    double medianRr,
+    double fs,
+  ) {
+    final half = (0.10 * fs).round();
+    if (half < 2) return null;
+    List<double>? seg(int k) {
+      if (r[k] - half < 0 || r[k] + half >= sig.length) return null;
+      return sig.sublist(r[k] - half, r[k] + half + 1);
+    }
+
+    final target = seg(idx);
+    if (target == null) return null;
+    final tpl = List<double>.filled(2 * half + 1, 0.0);
+    var cnt = 0;
+    for (var k = math.max(1, idx - 8); k <= math.min(r.length - 2, idx + 8); k++) {
+      if (k == idx || cnt >= 8) continue;
+      // normal-timed: both flanking RRs within 15 % of the local median
+      final a = rrSec[k - 1];
+      final b = rrSec[k];
+      if ((a - medianRr).abs() > 0.15 * medianRr ||
+          (b - medianRr).abs() > 0.15 * medianRr) {
+        continue;
+      }
+      final sgm = seg(k);
+      if (sgm == null) continue;
+      for (var j = 0; j < tpl.length; j++) {
+        tpl[j] += sgm[j];
+      }
+      cnt++;
+    }
+    if (cnt < 3) return null;
+    for (var j = 0; j < tpl.length; j++) {
+      tpl[j] /= cnt;
+    }
+    var mt = 0.0, mx = 0.0;
+    for (var j = 0; j < tpl.length; j++) {
+      mt += tpl[j];
+      mx += target[j];
+    }
+    mt /= tpl.length;
+    mx /= tpl.length;
+    var sxy = 0.0, sxx = 0.0, syy = 0.0;
+    for (var j = 0; j < tpl.length; j++) {
+      final dx = target[j] - mx;
+      final dy = tpl[j] - mt;
+      sxy += dx * dy;
+      sxx += dx * dx;
+      syy += dy * dy;
+    }
+    if (sxx <= 0 || syy <= 0) return null;
+    return sxy / math.sqrt(sxx * syy);
   }
 
   /// Estimates QRS complex duration in milliseconds around an R-peak index.
@@ -359,17 +533,27 @@ class AasmCardiacAnalyzer {
         final localMedian = localRrs[localRrs.length ~/ 2];
         if (localMedian <= 0.2) continue;
 
-        final isPremature = rrPrev < (0.82 * localMedian);
+        final isPremature = rrPrev < (0.85 * localMedian);
+        if (!isPremature) continue;
         final isCompensatory = (rrPrev + rrNext) >= (1.85 * localMedian);
         final qrsDurationMs = estimateQrsDurationMs(ecgSamples, rPeaks[i], sampleRate);
         final isWide = qrsDurationMs >= 110.0;
 
-        if (isPremature) {
-          if (isWide || isCompensatory) {
-            beatTypes[i] = 1; // PVC
-          } else {
-            beatTypes[i] = 2; // PAC
-          }
+        // Morphology: correlation of this beat with the template formed by
+        // neighbouring normally-timed beats. Supraventricular ectopics keep
+        // the sinus QRS shape; ventricular ectopics do not.
+        final corr = _templateCorrelation(
+          ecgSamples, rPeaks, i, rrSec, localMedian, sampleRate,
+        );
+        final shapeDiffers = corr != null && corr < 0.85;
+        final shapeSame = corr != null && corr >= 0.85;
+
+        if (shapeDiffers || (corr == null && (isWide || isCompensatory))) {
+          beatTypes[i] = 1; // PVC
+        } else if (shapeSame && isWide && isCompensatory && corr < 0.92) {
+          beatTypes[i] = 1; // borderline shape, wide + compensatory pause
+        } else {
+          beatTypes[i] = 2; // PAC
         }
       }
 
