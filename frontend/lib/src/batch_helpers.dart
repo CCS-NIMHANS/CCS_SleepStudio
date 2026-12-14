@@ -819,3 +819,180 @@ Future<List<String>?> showChannelSelectionDialog({
   );
 }
 
+/// Supported sleep scoring file extensions for batch matching and file picking.
+const List<String> kBatchScoringExtensions = [
+  'json',
+  'ccsscoring',
+  'edf',
+  'csv',
+  'txt',
+  'vis',
+  'annot',
+  'esrc',
+  'esedb',
+];
+
+String _normalizeFsPath(String p) =>
+    p.replaceAll(r'\', '/').replaceAll(RegExp(r'/+$'), '').toLowerCase();
+
+String _baseNameOf(String p) =>
+    p.split(Platform.isWindows ? r'\' : '/').last;
+
+/// Finds a matching scoring file for [eegPath] across [customFolder] (if set)
+/// and the recording's own directory, checking all supported scoring formats.
+String findBatchScoringForRecording({
+  required String eegPath,
+  String postfix = '',
+  String customFolder = '',
+}) {
+  if (eegPath.trim().isEmpty) return '';
+  final file = File(eegPath);
+  var stem = _baseNameOf(eegPath);
+  final dot = stem.lastIndexOf('.');
+  if (dot > 0) stem = stem.substring(0, dot);
+
+  final cleanPattern = RegExp(
+    r'(_clean|_stimclean|_cleaned|_preprocessed)$',
+    caseSensitive: false,
+  );
+  final baseStem = stem.replaceAll(cleanPattern, '');
+
+  final eegNorm = _normalizeFsPath(eegPath);
+  final eegDirNorm = _normalizeFsPath(file.parent.path);
+
+  final searchDirs = <Directory>[];
+  final seenDirs = <String>{};
+  void addDir(Directory dir) {
+    final norm = _normalizeFsPath(dir.path);
+    if (norm.isNotEmpty && dir.existsSync() && seenDirs.add(norm)) {
+      searchDirs.add(dir);
+    }
+  }
+
+  final trimmedFolder = customFolder.trim();
+  if (trimmedFolder.isNotEmpty) {
+    addDir(Directory(trimmedFolder));
+  }
+  addDir(file.parent);
+
+  final stems = <String>{
+    stem,
+    if (baseStem.isNotEmpty) baseStem,
+  };
+  final sep = Platform.pathSeparator;
+  final trimmedPostfix = postfix.trim();
+
+  bool isRecordingOrCleanedEdf(String candidatePath) {
+    final norm = _normalizeFsPath(candidatePath);
+    if (norm == eegNorm) return true;
+    final parentNorm = _normalizeFsPath(File(candidatePath).parent.path);
+    if (parentNorm == eegDirNorm) {
+      final candName = _baseNameOf(candidatePath).toLowerCase();
+      for (final s in stems) {
+        final sl = s.toLowerCase();
+        if (candName == '${sl}_clean.edf' ||
+            candName == '${sl}_stimclean.edf' ||
+            candName == '${sl}_cleaned.edf' ||
+            candName == '${sl}_preprocessed.edf') {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  bool isAnalysisArtifact(String lowerName) {
+    return lowerName.endsWith('_config.json') ||
+        lowerName.endsWith('.config.json') ||
+        lowerName.contains('_analyse_') ||
+        lowerName.endsWith('_respiratory.json') ||
+        lowerName.endsWith('_plm.json') ||
+        lowerName.endsWith('_cap.json');
+  }
+
+  final postfixHasExt = kBatchScoringExtensions.any(
+    (ext) => trimmedPostfix.toLowerCase().endsWith('.$ext'),
+  );
+
+  for (final dir in searchDirs) {
+    final isSameDirAsEeg = _normalizeFsPath(dir.path) == eegDirNorm;
+
+    // 1. Explicit postfix takes highest priority (supports both `_scored.edf` and `_scored`).
+    if (trimmedPostfix.isNotEmpty) {
+      for (final s in stems) {
+        if (postfixHasExt) {
+          final candidate = '${dir.path}$sep$s$trimmedPostfix';
+          if (!isRecordingOrCleanedEdf(candidate) &&
+              File(candidate).existsSync()) {
+            return candidate;
+          }
+        } else {
+          for (final ext in kBatchScoringExtensions) {
+            final candidate = '${dir.path}$sep$s$trimmedPostfix.$ext';
+            if (!isRecordingOrCleanedEdf(candidate) &&
+                File(candidate).existsSync()) {
+              return candidate;
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Standard naming conventions across all supported extensions.
+    for (final s in stems) {
+      for (final ext in kBatchScoringExtensions) {
+        final names = <String>[
+          '${s}_scoring.$ext',
+          '${s}_scored.$ext',
+          '$s-Hypnogram.$ext',
+          '${s}_hypnogram.$ext',
+          if (!(isSameDirAsEeg && ext == 'edf')) '$s.$ext',
+        ];
+        for (final name in names) {
+          final candidate = '${dir.path}$sep$name';
+          if (!isRecordingOrCleanedEdf(candidate) &&
+              File(candidate).existsSync()) {
+            return candidate;
+          }
+        }
+      }
+    }
+
+    // 3. Directory scan fallback (e.g., model sidecars like `<stem>_yasa_scoring.json`).
+    try {
+      final matches = dir
+          .listSync(followLinks: false)
+          .whereType<File>()
+          .where((f) {
+            if (isRecordingOrCleanedEdf(f.path)) return false;
+            final name = _baseNameOf(f.path).toLowerCase();
+            if (isAnalysisArtifact(name)) return false;
+
+            final extMatch = kBatchScoringExtensions.any(
+              (ext) => name.endsWith('.$ext'),
+            );
+            if (!extMatch) return false;
+
+            if (isSameDirAsEeg && name.endsWith('.edf')) {
+              final looksLikeScoring = name.contains('scor') ||
+                  name.contains('hypno') ||
+                  name.contains('stage') ||
+                  name.contains('anno');
+              if (!looksLikeScoring) return false;
+            }
+
+            return stems.any((s) {
+              final sl = s.toLowerCase();
+              return name.startsWith('${sl}_') ||
+                  name.startsWith('$sl-') ||
+                  name.startsWith('$sl.');
+            });
+          })
+          .toList()
+        ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+      if (matches.isNotEmpty) return matches.first.path;
+    } catch (_) {}
+  }
+  return '';
+}
+

@@ -168,7 +168,7 @@ pub fn read_channel_labels(path: &Path) -> Result<Vec<String>> {
     Ok(headers.into_iter().map(|h| h.label).collect())
 }
 
-/// Returns true if the EDF file headers indicate it was already filtered by AnalyseNidra's MNE 0.3-35 Hz filter.
+/// Returns true if the EDF file headers indicate it was already filtered by AnalyseNidra's MNE 0.5-45 Hz filter.
 pub fn is_already_mne_filtered(path: &Path) -> bool {
     let Ok(mut file) = File::open(path) else {
         return false;
@@ -585,7 +585,9 @@ fn read_layout(path: &Path) -> Result<(File, EdfLayout)> {
     let record_duration = parse_f64(&fixed[244..252], "record duration")?;
     let num_signals = parse_usize(&fixed[252..256], "number of signals")?;
     let headers = read_edf_headers(&mut file, path, num_signals)?;
-    let record_bytes: usize = headers.iter().map(|h| h.samples_per_record * 2).sum();
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+    let sample_bytes = if ext == "bdf" { 3 } else { 2 };
+    let record_bytes: usize = headers.iter().map(|h| h.samples_per_record * sample_bytes).sum();
     // Some writers leave "-1" / wrong record counts: trust the file size.
     if let Ok(meta) = std::fs::metadata(path) {
         if record_bytes > 0 && meta.len() as usize > header_bytes {
@@ -736,27 +738,58 @@ pub struct EdfAnnotation {
     pub text: String,
 }
 
-/// Reads EDF+ "EDF Annotations" (TAL) entries. Returns an empty list for plain
+/// Reads EDF+/BDF+ annotation (TAL) entries. Returns an empty list for plain
 /// EDF files. Onsets are relative to the recording start.
 pub fn read_edf_annotations(path: &Path) -> Result<Vec<EdfAnnotation>> {
     let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
     if ext != "edf" && ext != "bdf" && ext != "rec" {
         return Ok(Vec::new());
     }
+    let sample_bytes = if ext == "bdf" { 3 } else { 2 };
     let (mut file, layout) = read_layout(path)?;
-    let Some(ann_idx) = layout
+    let mut ann_indices: Vec<usize> = layout
         .headers
         .iter()
-        .position(|h| h.raw_label.eq_ignore_ascii_case("EDF Annotations"))
-    else {
+        .enumerate()
+        .filter(|(_, h)| {
+            let lower = h.raw_label.trim().to_ascii_lowercase();
+            lower == "edf annotations"
+                || lower == "bdf annotations"
+                || lower.contains("annotation")
+        })
+        .map(|(i, _)| i)
+        .collect();
+    if ann_indices.is_empty() {
+        ann_indices = layout
+            .headers
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| {
+                let lower = h.raw_label.trim().to_ascii_lowercase();
+                lower.contains("status") || lower.contains("marker")
+            })
+            .map(|(i, _)| i)
+            .collect();
+    }
+    if ann_indices.is_empty() {
         return Ok(Vec::new());
-    };
-    let record_bytes: usize = layout.headers.iter().map(|h| h.samples_per_record * 2).sum();
-    let offset: usize = layout.headers[..ann_idx]
+    }
+    let record_bytes: usize = layout
+        .headers
         .iter()
-        .map(|h| h.samples_per_record * 2)
+        .map(|h| h.samples_per_record * sample_bytes)
         .sum();
-    let len = layout.headers[ann_idx].samples_per_record * 2;
+    let ann_slices: Vec<(usize, usize)> = ann_indices
+        .iter()
+        .map(|&ann_idx| {
+            let offset: usize = layout.headers[..ann_idx]
+                .iter()
+                .map(|h| h.samples_per_record * sample_bytes)
+                .sum();
+            let len = layout.headers[ann_idx].samples_per_record * sample_bytes;
+            (offset, len)
+        })
+        .collect();
     let mut out = Vec::new();
     file.seek(SeekFrom::Start(layout.header_bytes as u64))?;
     let mut reader = std::io::BufReader::with_capacity(4 * 1024 * 1024, file);
@@ -766,36 +799,38 @@ pub fn read_edf_annotations(path: &Path) -> Result<Vec<EdfAnnotation>> {
         if reader.read_exact(&mut record).is_err() {
             break;
         }
-        let block = &record[offset..offset + len];
-        for (tal_index, tal) in block.split(|&b| b == 0).filter(|t| !t.is_empty()).enumerate() {
-            let mut parts = tal.split(|&b| b == 0x14);
-            let Some(time_part) = parts.next() else { continue };
-            let mut time_iter = time_part.split(|&b| b == 0x15);
-            let onset = time_iter
-                .next()
-                .and_then(|t| String::from_utf8_lossy(t).trim().parse::<f64>().ok());
-            let duration = time_iter
-                .next()
-                .and_then(|t| String::from_utf8_lossy(t).trim().parse::<f64>().ok())
-                .unwrap_or(0.0);
-            let Some(onset) = onset else { continue };
-            let texts: Vec<String> = parts
-                .map(|t| String::from_utf8_lossy(t).trim().to_string())
-                .filter(|t| !t.is_empty())
-                .collect();
-            if tal_index == 0 && texts.is_empty() {
-                // Record time-keeping TAL.
-                if first_onset.is_none() {
-                    first_onset = Some(onset);
+        for &(offset, len) in &ann_slices {
+            let block = &record[offset..offset + len];
+            for (tal_index, tal) in block.split(|&b| b == 0).filter(|t| !t.is_empty()).enumerate() {
+                let mut parts = tal.split(|&b| b == 0x14);
+                let Some(time_part) = parts.next() else { continue };
+                let mut time_iter = time_part.split(|&b| b == 0x15);
+                let onset = time_iter
+                    .next()
+                    .and_then(|t| String::from_utf8_lossy(t).trim().parse::<f64>().ok());
+                let duration = time_iter
+                    .next()
+                    .and_then(|t| String::from_utf8_lossy(t).trim().parse::<f64>().ok())
+                    .unwrap_or(0.0);
+                let Some(onset) = onset else { continue };
+                let texts: Vec<String> = parts
+                    .map(|t| String::from_utf8_lossy(t).trim().to_string())
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                if tal_index == 0 && texts.is_empty() {
+                    // Record time-keeping TAL.
+                    if first_onset.is_none() {
+                        first_onset = Some(onset);
+                    }
+                    continue;
                 }
-                continue;
-            }
-            for text in texts {
-                out.push(EdfAnnotation {
-                    onset,
-                    duration,
-                    text,
-                });
+                for text in texts {
+                    out.push(EdfAnnotation {
+                        onset,
+                        duration,
+                        text,
+                    });
+                }
             }
         }
     }

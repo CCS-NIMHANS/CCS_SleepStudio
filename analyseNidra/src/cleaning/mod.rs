@@ -9,6 +9,7 @@ pub mod stim_artifact;
 use anyhow::{Context, Result};
 use export::write_edf_file_with_prefilter;
 use gedai::{gedai_denoise, GedaiConfig};
+use rayon::prelude::*;
 use ransac::{detect_bad_channels, interpolate_bad_channels, RansacConfig};
 use stim_artifact::{remove_stimulation_artifact, StimArtifactConfig, StimArtifactReport};
 use ecg_artifact::{EcgArtifactConfig, EcgArtifactReport};
@@ -43,7 +44,7 @@ impl Default for PreprocessingPipelineConfig {
                 "save".to_string(),
             ],
             downsample_freq: Some(250.0),
-            filter_bandpass: (0.3, 35.0),
+            filter_bandpass: (0.5, 45.0),
             notch_freq: Some(50.0),
             ransac_corr_thresh: 0.80,
             eeg_channels: None,
@@ -152,28 +153,28 @@ pub fn run_preprocessing(
                 if let Some(target_freq) = config.downsample_freq {
                     if sfreq > target_freq {
                         println!("PROGRESS 0.30 Resampling from {} Hz to {} Hz...", sfreq, target_freq);
-                        for sig in &mut signals {
+                        signals.par_iter_mut().for_each(|sig| {
                             *sig = mne_fft_resample(sig, sfreq, target_freq);
-                        }
+                        });
                         sfreq = target_freq;
                     }
                 }
             }
             "filter" => {
                 let (lo, hi) = config.filter_bandpass;
-                println!("PROGRESS 0.40 Bandpass filtering ({}-{} Hz)...", lo, hi);
                 if (sfreq - crate::TARGET_SFREQ).abs() < 1e-6 && lo <= 0.5 && hi >= 30.0 {
+                    println!("PROGRESS 0.40 Bandpass & notch filtering (0.5-45 Hz, 50 Hz notch)...");
                     preprocess_mne_250hz(&mut signals);
                     ran_mne_filter = true;
                 } else {
-                    for sig in &mut signals {
+                    println!("PROGRESS 0.40 Bandpass filtering ({}-{} Hz)...", lo, hi);
+                    let notch_freq = config.notch_freq.filter(|&n| n > 0.0);
+                    signals.par_iter_mut().for_each(|sig| {
                         *sig = filter_bandpass_fir(sig, sfreq, lo, hi);
-                        if let Some(notch) = config.notch_freq {
-                            if notch > 0.0 {
-                                *sig = filter_notch(sig, sfreq, notch, 2.0);
-                            }
+                        if let Some(notch) = notch_freq {
+                            *sig = filter_notch(sig, sfreq, notch, 2.0);
                         }
-                    }
+                    });
                 }
             }
             "badchannel" => {
@@ -220,7 +221,7 @@ pub fn run_preprocessing(
         let edf_name = format!("{}{}.edf", stem, config.suffix);
         let edf_path = out_dir.join(edf_name);
         let prefilter_label = if ran_mne_filter {
-            "AnalyseNidra Rust Filtered 0.3-35Hz"
+            "AnalyseNidra Rust Filtered 0.5-45Hz"
         } else {
             "AnalyseNidra Rust Preprocessed"
         };

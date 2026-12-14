@@ -1,13 +1,13 @@
 use crate::edf::{EdfData, read_available};
 use crate::config::FeatureConfig;
-use crate::features::{acw50, bandpowers_with_bands};
+use crate::features::{acw50, bandpowers_from_psd, welch_median};
 use crate::hypnogram::{
-    ArchitectureWindow, SleepArchitecture, Stage, read_sleepgpt,
+    ArchitectureWindow, SleepArchitecture, Stage, read_scoring_stages,
     sleep_architecture_with_epoch_sec, upsample_with_epoch_sec,
 };
 use crate::nonlinear;
 use crate::signal::{preprocess_mne_250hz, rereference, resample_channels_mne};
-use crate::spectral::{fooof_features_with_bands, irasa_features_with_bands};
+use crate::spectral::{fooof_features_from_psd, irasa_features_with_bands};
 use anyhow::Result;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -93,7 +93,7 @@ pub fn load_with_epoch(
         resample_channels_mne(&mut edf.data_uv, source_rate, crate::TARGET_SFREQ);
         edf.sfreq = crate::TARGET_SFREQ;
     }
-    let stages = read_sleepgpt(scoring_path)?;
+    let stages = read_scoring_stages(scoring_path, epoch_length_sec)?;
     let n_samples = if !edf.data_uv.is_empty() {
         edf.data_uv[0].len()
     } else {
@@ -211,14 +211,15 @@ pub fn compute_core_stage_features_with_config(
                 let rows: Vec<BTreeMap<String, f64>> = stage_data
                     .par_chunks_exact(window_samples)
                     .map(|window| {
-                        let mut row = bandpowers_with_bands(window, recording.edf.sfreq, &config.bands);
+                        let (frequencies, psd) = welch_median(window, recording.edf.sfreq);
+                        let mut row = bandpowers_from_psd(&frequencies, &psd, &config.bands);
                         row.insert("ACW".into(), acw50(window, recording.edf.sfreq));
                         row.extend(
                             nonlinear::all(window)
                                 .into_iter()
                                 .map(|(name, value)| (name.to_string(), value)),
                         );
-                        row.extend(fooof_features_with_bands(window, recording.edf.sfreq, &config.bands));
+                        row.extend(fooof_features_from_psd(&psd, &config.bands));
                         row.extend(irasa_features_with_bands(window, recording.edf.sfreq, &config.bands));
                         row
                     })

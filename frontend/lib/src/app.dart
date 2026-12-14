@@ -2622,63 +2622,15 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
   }
 
   /// Finds a scoring file for [eegPath]: checks custom scoring folder (if specified)
-  /// and recording directory for `<stem><postfix>.json`, `<stem>_scoring.json`,
-  /// `<stem>.json`, or matching CSVs, also checking the base stem if preprocessed.
+  /// Searches the custom scoring folder (if set) and recording directory
+  /// across all supported scoring formats (`.json`, `.ccsscoring`, `.edf`,
+  /// `.csv`, `.txt`, `.vis`, `.annot`, `.esrc`, `.esedb`).
   String _findScoringForRecording(String eegPath, String postfix) {
-    final file = File(eegPath);
-    var stem = _basename(eegPath);
-    final dot = stem.lastIndexOf('.');
-    if (dot > 0) stem = stem.substring(0, dot);
-    final cleanPattern = RegExp(r'(_clean|_stimclean|_cleaned|_preprocessed)$', caseSensitive: false);
-    final baseStem = stem.replaceAll(cleanPattern, '');
-
-    final searchDirs = <Directory>[];
-    final customFolder = _batchScoringFolderController.text.trim();
-    if (customFolder.isNotEmpty) {
-      final cDir = Directory(customFolder);
-      if (cDir.existsSync()) searchDirs.add(cDir);
-    }
-    searchDirs.add(file.parent);
-
-    final stems = {stem, if (baseStem.isNotEmpty) baseStem};
-    final extensions = ['.json', '.csv'];
-    final sep = Platform.pathSeparator;
-
-    for (final dir in searchDirs) {
-      for (final s in stems) {
-        for (final ext in extensions) {
-          for (final name in [
-            if (postfix.isNotEmpty) '$s$postfix$ext',
-            '${s}_scoring$ext',
-            '$s$ext',
-          ]) {
-            final candidate = '${dir.path}$sep$name';
-            if (File(candidate).existsSync()) return candidate;
-          }
-        }
-      }
-      try {
-        final matches = dir
-            .listSync(followLinks: false)
-            .whereType<File>()
-            .where((f) {
-              final name = _basename(f.path).toLowerCase();
-              return stems.any((s) {
-                final sl = s.toLowerCase();
-                return (name.startsWith('${sl}_') || name.startsWith(sl)) &&
-                    (name.endsWith('.ccsscoring') ||
-                        name.endsWith('_scoring.json') ||
-                        name.endsWith('_scoring.csv') ||
-                        name.endsWith('.json') ||
-                        name.endsWith('.csv'));
-              });
-            })
-            .toList()
-          ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-        if (matches.isNotEmpty) return matches.first.path;
-      } catch (_) {}
-    }
-    return '';
+    return findBatchScoringForRecording(
+      eegPath: eegPath,
+      postfix: postfix,
+      customFolder: _batchScoringFolderController.text.trim(),
+    );
   }
 
   /// Scoring file the batch autoscore writes for [recording] with the
@@ -3799,12 +3751,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
     bool isScoringFile(File f) {
       final name = f.uri.pathSegments.last.toLowerCase();
       if (name.startsWith('.') || name.contains('_config.json')) return false;
-      return name.endsWith('.json') ||
-          name.endsWith('.txt') ||
-          name.endsWith('.csv') ||
-          name.endsWith('.vis') ||
-          name.endsWith('.annot') ||
-          name.endsWith('.edf');
+      return kBatchScoringExtensions.any((ext) => name.endsWith('.$ext'));
     }
 
     final filesA = Directory(dirA).listSync().whereType<File>().where(isScoringFile).toList();
@@ -9774,6 +9721,42 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
           cleaned: (p['cleanedPath'] ?? '').isEmpty ? null : p['cleanedPath'],
         ),
     ];
+
+    // .esedb scoring databases require Dart/libesedb parsing; stage temporary
+    // ScoringHero JSONs for any .esedb inputs before invoking analyse-nidra.
+    Directory? esedbTempDir;
+    final esedbRecordings = recordings
+        .where((r) =>
+            r.scoring.toLowerCase().endsWith('.esedb') &&
+            File(r.scoring).existsSync())
+        .toList();
+    if (esedbRecordings.isNotEmpty) {
+      esedbTempDir = await Directory.systemTemp.createTemp('ccs_esedb_scoring_');
+      for (var idx = 0; idx < esedbRecordings.length; idx++) {
+        final rec = esedbRecordings[idx];
+        final loaded = await loadScoringFile(rec.scoring);
+        if (loaded != null && loaded.stages.isNotEmpty) {
+          final tmpJson =
+              '${esedbTempDir.path}${Platform.pathSeparator}esedb_$idx.json';
+          await writeMappedScoringJson(
+            tmpJson,
+            loaded.stages,
+            sourcePath: rec.source,
+            stagesUncertain: loaded.stagesUncertain,
+            stagesConfidence: loaded.stagesConfidence,
+            stageProbabilities: loaded.stageProbabilities,
+          );
+          rec.scoring = tmpJson;
+        }
+      }
+      if (!mounted) {
+        try {
+          await esedbTempDir.delete(recursive: true);
+        } catch (_) {}
+        return;
+      }
+    }
+
     final resume = _batchAnalyseSkipExisting;
     final steps = <PipelineStep>[];
 
@@ -10286,6 +10269,11 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         },
       ),
     );
+    if (esedbTempDir != null) {
+      try {
+        await esedbTempDir.delete(recursive: true);
+      } catch (_) {}
+    }
     if (proceed == true && then != null && mounted) then();
   }
 
@@ -11221,7 +11209,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               runSpacing: 4,
               children: [
                 _batchOptionCheckbox('Downsample to 250 Hz', _batchPreprocessDownsample, (v) => setState(() => _batchPreprocessDownsample = v)),
-                _batchOptionCheckbox('Bandpass & Notch Filter (0.5–40 Hz, 50 Hz)', _batchPreprocessFilter, (v) => setState(() => _batchPreprocessFilter = v)),
+                _batchOptionCheckbox('Bandpass & Notch Filter (0.5–45 Hz, 50 Hz)', _batchPreprocessFilter, (v) => setState(() => _batchPreprocessFilter = v)),
                 _batchOptionCheckbox('Bad Channel Detection (RANSAC)', _batchPreprocessBadChannel, (v) => setState(() => _batchPreprocessBadChannel = v)),
                 _batchOptionCheckbox('GEDAI Artifact Denoising (Epoch Leadfield GED)', _batchPreprocessGedai, (v) => setState(() => _batchPreprocessGedai = v)),
                 _batchOptionCheckbox('Interpolate Bad Channels (Spherical Spline)', _batchPreprocessInterpolate, (v) => setState(() => _batchPreprocessInterpolate = v)),
@@ -11642,10 +11630,14 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                                                 final result =
                                                     await FilePicker.pickFiles(
                                                       dialogTitle:
-                                                          'Select scoring JSON file',
+                                                          'Select scoring file',
                                                       type: FileType.custom,
                                                       allowedExtensions: [
-                                                        'json',
+                                                        for (final ext
+                                                            in kBatchScoringExtensions) ...[
+                                                          ext,
+                                                          ext.toUpperCase(),
+                                                        ],
                                                       ],
                                                     );
                                                 if (result != null &&
@@ -11749,14 +11741,19 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                               ),
                               if (_batchAnalyseAutoLoadScorings) ...[
                                 SizedBox(
-                                  width: 160,
+                                  width: 190,
                                   child: TextField(
                                     controller: _batchScoringPostfixController,
-                                    decoration: const InputDecoration(
+                                    decoration: InputDecoration(
                                       labelText: 'Scoring postfix',
-                                      hintText: 'e.g. _scoring',
+                                      hintText: 'e.g. _scoring or _scored.edf',
                                       isDense: true,
-                                      border: OutlineInputBorder(),
+                                      border: const OutlineInputBorder(),
+                                      suffixIcon: IconButton(
+                                        icon: const Icon(Icons.refresh, size: 18),
+                                        tooltip: 'Re-match scoring files',
+                                        onPressed: () => _rematchBatchScorings(force: true),
+                                      ),
                                     ),
                                     onSubmitted: (_) => _rematchBatchScorings(force: true),
                                   ),
@@ -19429,6 +19426,26 @@ class _BatchPsgDialogState extends State<_BatchPsgDialog> {
           edf = '${tempDir.path}${Platform.pathSeparator}$stem.edf';
           await processEdfFile(path, edf, EdfTransformOptions());
         }
+        var effectiveScoring = scoring;
+        if (effectiveScoring != null &&
+            effectiveScoring.toLowerCase().endsWith('.esedb') &&
+            File(effectiveScoring).existsSync()) {
+          final loaded = await loadScoringFile(effectiveScoring);
+          if (loaded != null && loaded.stages.isNotEmpty) {
+            tempDir ??= await Directory.systemTemp.createTemp('ccs_psg_batch_');
+            final tmpJson =
+                '${tempDir.path}${Platform.pathSeparator}esedb_scoring.json';
+            await writeMappedScoringJson(
+              tmpJson,
+              loaded.stages,
+              sourcePath: path,
+              stagesUncertain: loaded.stagesUncertain,
+              stagesConfidence: loaded.stagesConfidence,
+              stageProbabilities: loaded.stageProbabilities,
+            );
+            effectiveScoring = tmpJson;
+          }
+        }
         final respOut = respiratoryReportPath(path);
         final plmOut = plmReportPath(path);
         final capOut = capReportPath(path);
@@ -19447,7 +19464,7 @@ class _BatchPsgDialogState extends State<_BatchPsgDialog> {
         if (cfg.respiratory) {
           final ok = await step('respiratory', buildRespiratoryArgs(
             edfPath: edf,
-            scoringPath: scoring,
+            scoringPath: effectiveScoring,
             outPath: respOut,
             settings: {
               'channels': {
@@ -19465,7 +19482,7 @@ class _BatchPsgDialogState extends State<_BatchPsgDialog> {
         if (cfg.plm) {
           final ok = await step('plm', buildPlmArgs(
             edfPath: edf,
-            scoringPath: scoring,
+            scoringPath: effectiveScoring,
             outPath: plmOut,
             respiratoryJson: haveResp ? respOut : null,
             settings: {
@@ -19477,10 +19494,10 @@ class _BatchPsgDialogState extends State<_BatchPsgDialog> {
           ), plmOut);
           failed |= !ok;
         }
-        if (cfg.cap && scoring != null) {
+        if (cfg.cap && effectiveScoring != null) {
           final ok = await step('cap', buildCapArgs(
             edfPath: edf,
-            scoringPath: scoring,
+            scoringPath: effectiveScoring,
             outPath: capOut,
             respiratoryJson: haveResp ? respOut : null,
             plmJson: File(plmOut).existsSync() ? plmOut : null,
