@@ -445,11 +445,30 @@ impl SleepContext {
     }
 }
 
-/// Reads stages and annotation events from a ScoringHero JSON file.
+/// Reads stages and annotation events from any supported scoring file.
 pub fn read_scoring(path: &Path) -> Result<(Vec<Stage>, Vec<(f64, f64, String)>)> {
     let stages = crate::hypnogram::read_sleepgpt(path)?;
     let mut events = Vec::new();
-    if let Ok(text) = std::fs::read_to_string(path) {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext == "edf" || ext == "bdf" || ext == "rec" {
+        if let Ok(annotations) = crate::edf::read_edf_annotations(path) {
+            for a in annotations {
+                if crate::hypnogram::parse_edf_stage_annotation(&a.text).is_some() {
+                    continue;
+                }
+                let end = if a.duration > 0.0 {
+                    a.onset + a.duration
+                } else {
+                    a.onset
+                };
+                events.push((a.onset, end, a.text));
+            }
+        }
+    } else if let Ok(text) = std::fs::read_to_string(path) {
         if let Ok(Value::Array(root)) = serde_json::from_str::<Value>(&text) {
             if root.len() >= 2 {
                 if let Value::Array(ann) = &root[1] {

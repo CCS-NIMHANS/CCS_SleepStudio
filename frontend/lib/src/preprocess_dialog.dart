@@ -489,7 +489,7 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
                     CheckboxListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Bandpass & Notch Filter (0.5–40 Hz, 50 Hz)', style: TextStyle(fontSize: 12)),
+                      title: const Text('Bandpass & Notch Filter (0.5–45 Hz, 50 Hz)', style: TextStyle(fontSize: 12)),
                       value: _stepFilter,
                       onChanged: _isProcessing ? null : (v) => setState(() => _stepFilter = v ?? true),
                     ),

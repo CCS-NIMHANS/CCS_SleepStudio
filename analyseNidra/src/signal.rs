@@ -1,6 +1,21 @@
 use num_complex::Complex64;
-use rustfft::FftPlanner;
+use rayon::prelude::*;
+use rustfft::{Fft, FftPlanner};
 use serde::Deserialize;
+use std::cell::RefCell;
+use std::sync::Arc;
+
+thread_local! {
+    static FFT_PLANNER: RefCell<FftPlanner<f64>> = RefCell::new(FftPlanner::new());
+}
+
+fn plan_fft_forward(len: usize) -> Arc<dyn Fft<f64>> {
+    FFT_PLANNER.with(|planner| planner.borrow_mut().plan_fft_forward(len))
+}
+
+fn plan_fft_inverse(len: usize) -> Arc<dyn Fft<f64>> {
+    FFT_PLANNER.with(|planner| planner.borrow_mut().plan_fft_inverse(len))
+}
 
 pub fn rereference(data: &mut [Vec<f64>], references: &[usize]) {
     let n = data[0].len();
@@ -27,8 +42,7 @@ pub fn hamming(size: usize) -> Vec<f64> {
 }
 
 pub fn rfft_power(signal: &[f64]) -> Vec<f64> {
-    let mut planner = FftPlanner::new();
-    let fft = planner.plan_fft_forward(signal.len());
+    let fft = plan_fft_forward(signal.len());
     let mut buffer: Vec<Complex64> = signal
         .iter()
         .map(|&value| Complex64::new(value, 0.0))
@@ -40,23 +54,32 @@ pub fn rfft_power(signal: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-pub fn fft_convolve(signal: &[f64], kernel: &[f64]) -> Vec<f64> {
-    let output_len = signal.len() + kernel.len() - 1;
-    let fft_len = output_len.next_power_of_two();
-    let mut planner = FftPlanner::new();
-    let forward = planner.plan_fft_forward(fft_len);
-    let inverse = planner.plan_fft_inverse(fft_len);
-    let mut left = vec![Complex64::new(0.0, 0.0); fft_len];
+pub fn prepare_kernel_fft(kernel: &[f64], fft_len: usize) -> Vec<Complex64> {
+    let forward = plan_fft_forward(fft_len);
     let mut right = vec![Complex64::new(0.0, 0.0); fft_len];
-    for (target, &value) in left.iter_mut().zip(signal) {
-        target.re = value;
-    }
     for (target, &value) in right.iter_mut().zip(kernel) {
         target.re = value;
     }
-    forward.process(&mut left);
     forward.process(&mut right);
-    for (value, kernel_value) in left.iter_mut().zip(&right) {
+    right
+}
+
+pub fn fft_convolve_with_kernel_fft(
+    signal: &[f64],
+    kernel_fft: &[Complex64],
+    kernel_len: usize,
+) -> Vec<f64> {
+    let output_len = signal.len() + kernel_len - 1;
+    let fft_len = kernel_fft.len();
+    debug_assert!(fft_len >= output_len);
+    let forward = plan_fft_forward(fft_len);
+    let inverse = plan_fft_inverse(fft_len);
+    let mut left = vec![Complex64::new(0.0, 0.0); fft_len];
+    for (target, &value) in left.iter_mut().zip(signal) {
+        target.re = value;
+    }
+    forward.process(&mut left);
+    for (value, kernel_value) in left.iter_mut().zip(kernel_fft) {
         *value *= kernel_value;
     }
     inverse.process(&mut left);
@@ -66,11 +89,30 @@ pub fn fft_convolve(signal: &[f64], kernel: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+pub fn fft_convolve(signal: &[f64], kernel: &[f64]) -> Vec<f64> {
+    let output_len = signal.len() + kernel.len() - 1;
+    let fft_len = output_len.next_power_of_two();
+    let kernel_fft = prepare_kernel_fft(kernel, fft_len);
+    fft_convolve_with_kernel_fft(signal, &kernel_fft, kernel.len())
+}
+
 fn fir_filter_steady(signal: &[f64], coefficients: &[f64]) -> Vec<f64> {
     let prefix = coefficients.len() - 1;
     let mut extended = vec![signal[0]; prefix];
     extended.extend_from_slice(signal);
     let convolution = fft_convolve(&extended, coefficients);
+    convolution[prefix..prefix + signal.len()].to_vec()
+}
+
+fn fir_filter_steady_prepared(
+    signal: &[f64],
+    coefficients: &[f64],
+    kernel_fft: &[Complex64],
+) -> Vec<f64> {
+    let prefix = coefficients.len() - 1;
+    let mut extended = vec![signal[0]; prefix];
+    extended.extend_from_slice(signal);
+    let convolution = fft_convolve_with_kernel_fft(&extended, kernel_fft, coefficients.len());
     convolution[prefix..prefix + signal.len()].to_vec()
 }
 
@@ -100,6 +142,38 @@ pub fn scipy_filtfilt_fir(signal: &[f64], coefficients: &[f64], padlen: usize) -
         .collect()
 }
 
+/// Same as [`scipy_filtfilt_fir`], reusing a precomputed FFT of `coefficients`
+/// sized for `signal.len() + 2 * padlen + (coefficients.len() - 1)` elements.
+pub fn scipy_filtfilt_fir_prepared(
+    signal: &[f64],
+    coefficients: &[f64],
+    padlen: usize,
+    kernel_fft: &[Complex64],
+) -> Vec<f64> {
+    assert!(signal.len() > padlen + 1);
+    let mut extended = Vec::with_capacity(signal.len() + 2 * padlen);
+    extended.extend(
+        (1..=padlen)
+            .rev()
+            .map(|index| 2.0 * signal[0] - signal[index]),
+    );
+    extended.extend_from_slice(signal);
+    extended.extend(
+        (signal.len() - padlen - 1..signal.len() - 1)
+            .rev()
+            .map(|index| 2.0 * signal[signal.len() - 1] - signal[index]),
+    );
+    let forward = fir_filter_steady_prepared(&extended, coefficients, kernel_fft);
+    let reversed: Vec<f64> = forward.into_iter().rev().collect();
+    let backward = fir_filter_steady_prepared(&reversed, coefficients, kernel_fft);
+    backward
+        .into_iter()
+        .rev()
+        .skip(padlen)
+        .take(signal.len())
+        .collect()
+}
+
 pub fn analytic_signal(signal: &[f64]) -> Vec<Complex64> {
     analytic_signal_padded(signal, signal.len())
 }
@@ -107,9 +181,8 @@ pub fn analytic_signal(signal: &[f64]) -> Vec<Complex64> {
 pub fn analytic_signal_padded(signal: &[f64], fft_size: usize) -> Vec<Complex64> {
     assert!(fft_size >= signal.len());
     let size = fft_size;
-    let mut planner = FftPlanner::new();
-    let forward = planner.plan_fft_forward(size);
-    let inverse = planner.plan_fft_inverse(size);
+    let forward = plan_fft_forward(size);
+    let inverse = plan_fft_inverse(size);
     let mut spectrum = vec![Complex64::new(0.0, 0.0); size];
     for (target, &value) in spectrum.iter_mut().zip(signal) {
         target.re = value;
@@ -159,9 +232,8 @@ pub fn mne_fft_resample(signal: &[f64], source_rate: f64, target_rate: f64) -> V
     let remove_left = round_ties_even(ratio * padding[0] as f64);
     let remove_right = new_len - final_len - remove_left;
 
-    let mut planner = FftPlanner::new();
-    let forward = planner.plan_fft_forward(old_len);
-    let inverse = planner.plan_fft_inverse(new_len);
+    let forward = plan_fft_forward(old_len);
+    let inverse = plan_fft_inverse(new_len);
     let mut old_spectrum = padded
         .into_iter()
         .map(|value| Complex64::new(value, 0.0))
@@ -298,9 +370,8 @@ pub fn mne_overlap_add(signal: &[f64], filter: &[f64]) -> Vec<f64> {
     let segment_len = fft_len - filter.len() + 1;
     let shift = (filter.len() - 1) / 2 + edge;
 
-    let mut planner = FftPlanner::new();
-    let forward = planner.plan_fft_forward(fft_len);
-    let inverse = planner.plan_fft_inverse(fft_len);
+    let forward = plan_fft_forward(fft_len);
+    let inverse = plan_fft_inverse(fft_len);
     let mut filter_fft = vec![Complex64::new(0.0, 0.0); fft_len];
     for (target, &value) in filter_fft.iter_mut().zip(filter) {
         target.re = value;
@@ -335,10 +406,10 @@ pub fn mne_overlap_add(signal: &[f64], filter: &[f64]) -> Vec<f64> {
 pub fn preprocess_mne_250hz(data: &mut [Vec<f64>]) {
     let filters: MneFilters = serde_json::from_str(include_str!("../assets/mne_fir_250hz.json"))
         .expect("embedded MNE FIR coefficients are valid JSON");
-    for channel in data {
+    data.par_iter_mut().for_each(|channel| {
         let bandpassed = mne_overlap_add(channel, &filters.bandpass);
         *channel = mne_overlap_add(&bandpassed, &filters.notch);
-    }
+    });
 }
 
 pub fn design_bandpass_fir(sfreq: f64, low_hz: f64, high_hz: f64, num_taps: usize) -> Vec<f64> {

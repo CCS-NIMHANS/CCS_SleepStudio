@@ -1,5 +1,8 @@
 use crate::pipeline::LoadedRecording;
-use crate::signal::{analytic_signal, scipy_filtfilt_fir};
+use crate::signal::{
+    analytic_signal, prepare_kernel_fft, scipy_filtfilt_fir, scipy_filtfilt_fir_prepared,
+};
+use num_complex::Complex64;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -17,6 +20,32 @@ struct FilterDefinition {
 struct FilterBank {
     phase: Vec<FilterDefinition>,
     amplitude: Vec<FilterDefinition>,
+}
+
+struct PreparedFilterBank {
+    window_len: usize,
+    phase_ffts: Vec<Vec<Complex64>>,
+    amplitude_ffts: Vec<Vec<Complex64>>,
+}
+
+impl PreparedFilterBank {
+    fn for_window_len(bank: &FilterBank, window_len: usize) -> Self {
+        let prepare_list = |defs: &[FilterDefinition]| -> Vec<Vec<Complex64>> {
+            defs.iter()
+                .map(|filter| {
+                    let extended_len =
+                        window_len + 2 * filter.order + (filter.coefficients.len() - 1);
+                    let fft_len = (extended_len + filter.coefficients.len() - 1).next_power_of_two();
+                    prepare_kernel_fft(&filter.coefficients, fft_len)
+                })
+                .collect()
+        };
+        Self {
+            window_len,
+            phase_ffts: prepare_list(&bank.phase),
+            amplitude_ffts: prepare_list(&bank.amplitude),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -205,20 +234,42 @@ struct WindowPac {
     gc: Vec<f64>,
 }
 
-fn window_pac(window: &[f64], bank: &FilterBank) -> WindowPac {
+fn window_pac(
+    window: &[f64],
+    bank: &FilterBank,
+    prepared: Option<&PreparedFilterBank>,
+) -> WindowPac {
     let phases: Vec<Vec<f64>> = bank
         .phase
         .iter()
-        .map(|filter| {
-            let filtered = scipy_filtfilt_fir(window, &filter.coefficients, filter.order);
+        .enumerate()
+        .map(|(i, filter)| {
+            let filtered = match prepared {
+                Some(prep) if window.len() == prep.window_len => scipy_filtfilt_fir_prepared(
+                    window,
+                    &filter.coefficients,
+                    filter.order,
+                    &prep.phase_ffts[i],
+                ),
+                _ => scipy_filtfilt_fir(window, &filter.coefficients, filter.order),
+            };
             analytic_signal(&filtered).into_iter().map(|value| value.arg()).collect()
         })
         .collect();
     let amplitudes: Vec<Vec<f64>> = bank
         .amplitude
         .iter()
-        .map(|filter| {
-            let filtered = scipy_filtfilt_fir(window, &filter.coefficients, filter.order);
+        .enumerate()
+        .map(|(i, filter)| {
+            let filtered = match prepared {
+                Some(prep) if window.len() == prep.window_len => scipy_filtfilt_fir_prepared(
+                    window,
+                    &filter.coefficients,
+                    filter.order,
+                    &prep.amplitude_ffts[i],
+                ),
+                _ => scipy_filtfilt_fir(window, &filter.coefficients, filter.order),
+            };
             analytic_signal(&filtered).into_iter().map(|value| value.norm()).collect()
         })
         .collect();
@@ -279,8 +330,15 @@ fn modulation_index_from_sums(sums: &[f64; 18], global_counts: &[usize]) -> f64 
         / (bins as f64).ln()
 }
 
-fn channel_pac(windows: &[Vec<f64>], bank: &FilterBank) -> PacChannelResult {
-    let per_window: Vec<WindowPac> = windows.par_iter().map(|w| window_pac(w, bank)).collect();
+fn channel_pac(
+    windows: &[Vec<f64>],
+    bank: &FilterBank,
+    prepared: Option<&PreparedFilterBank>,
+) -> PacChannelResult {
+    let per_window: Vec<WindowPac> = windows
+        .par_iter()
+        .map(|w| window_pac(w, bank, prepared))
+        .collect();
     let n_phase = bank.phase.len();
     // Tensorpac's tensor implementation uses idx.sum() across every phase
     // band and epoch when averaging each phase bin.
@@ -353,6 +411,7 @@ pub fn compute(recording: &LoadedRecording) -> BTreeMap<String, PacChannelResult
         serde_json::from_str(include_str!("../assets/tensorpac_pac_filters_250hz.json"))
             .expect("embedded TensorPAC filter bank is valid");
     let samples_per_window = (15.0 * recording.edf.sfreq).round() as usize;
+    let prepared = PreparedFilterBank::for_window_len(&bank, samples_per_window);
     recording
         .edf
         .channels
@@ -368,7 +427,7 @@ pub fn compute(recording: &LoadedRecording) -> BTreeMap<String, PacChannelResult
                 .chunks_exact(samples_per_window)
                 .map(<[f64]>::to_vec)
                 .collect::<Vec<_>>();
-            (name.clone(), channel_pac(&windows, &bank))
+            (name.clone(), channel_pac(&windows, &bank, Some(&prepared)))
         })
         .collect()
 }

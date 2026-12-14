@@ -622,7 +622,14 @@ pub fn fooof_features_with_bands(
     bands: &[BandDefinition],
 ) -> BTreeMap<String, f64> {
     let (_, psd) = welch_median(signal, sfreq);
-    let (oscillatory, mut output) = fooof_model(&psd);
+    fooof_features_from_psd(&psd, bands)
+}
+
+pub fn fooof_features_from_psd(
+    psd: &[f64],
+    bands: &[BandDefinition],
+) -> BTreeMap<String, f64> {
+    let (oscillatory, mut output) = fooof_model(psd);
     let mut with_dc = vec![0.0];
     with_dc.extend_from_slice(&oscillatory);
     output.extend(relative_bandpowers(&with_dc, 40, "FOOOF", bands));

@@ -110,6 +110,14 @@ pub fn bandpowers_with_bands(
     bands: &[BandDefinition],
 ) -> BTreeMap<String, f64> {
     let (frequencies, psd) = welch_median(signal, sfreq);
+    bandpowers_from_psd(&frequencies, &psd, bands)
+}
+
+pub fn bandpowers_from_psd(
+    frequencies: &[f64],
+    psd: &[f64],
+    bands: &[BandDefinition],
+) -> BTreeMap<String, f64> {
     let minimum = bands
         .iter()
         .map(|band| band.low)
