@@ -159,6 +159,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
   bool _batchAnalyseAutoLoadScorings = true;
   bool _batchAnalysePreferCleaned = true;
   bool _batchAnalyseSkipExisting = true;
+  bool _checkingForUpdates = false;
   final TextEditingController _batchAnalyseWildcardController =
       TextEditingController(text: '*.edf');
 
@@ -3544,6 +3545,8 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
   }
 
   Future<void> _checkForUpdates() async {
+    if (_checkingForUpdates) return;
+    setState(() => _checkingForUpdates = true);
     _setStatus('Checking for updates…');
     showDialog(
       context: context,
@@ -3599,6 +3602,10 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
           ],
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _checkingForUpdates = false);
+      }
     }
   }
 
@@ -12232,53 +12239,115 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                       bottom: BorderSide(color: Color(0xFFD0D0D0)),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TabBar(
-                          controller: _tabController,
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.start,
-                          indicatorSize: TabBarIndicatorSize.tab,
-                          labelColor: Colors.black87,
-                          unselectedLabelColor: Colors.black54,
-                          labelStyle: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          unselectedLabelStyle: const TextStyle(fontSize: 13),
-                          tabs: const [
-                            Tab(text: 'Interactive Scoring'),
-                            Tab(text: 'Batch'),
-                          ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Image.asset(
-                              'assets/app_icon.png',
-                              width: 22,
-                              height: 22,
-                              errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+                  child: LayoutBuilder(
+                    builder: (context, topBarConstraints) {
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: TabBar(
+                              controller: _tabController,
+                              isScrollable: true,
+                              tabAlignment: TabAlignment.start,
+                              indicatorSize: TabBarIndicatorSize.tab,
+                              labelColor: Colors.black87,
+                              unselectedLabelColor: Colors.black54,
+                              labelStyle: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              unselectedLabelStyle: const TextStyle(fontSize: 13),
+                              tabs: const [
+                                Tab(text: 'Interactive Scoring'),
+                                Tab(text: 'Batch'),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              _appVersion.isNotEmpty
-                                  ? 'CCS Sleep Studio $_appVersion'
-                                  : 'CCS Sleep Studio',
-                              style: const TextStyle(
-                                color: Color(0xFF555555),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: topBarConstraints.maxWidth * 0.52,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Tooltip(
+                                    message: 'Check for updates',
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(6),
+                                        onTap: _checkingForUpdates ? null : _checkForUpdates,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: _checkingForUpdates
+                                                ? const Color(0xFFE3F2FD)
+                                                : const Color(0xFFF3F5F8),
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: const Color(0xFFD0D7DE),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                _checkingForUpdates
+                                                    ? Icons.hourglass_top
+                                                    : Icons.system_update_alt,
+                                                size: 15,
+                                                color: const Color(0xFF1F4E79),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                _checkingForUpdates
+                                                    ? 'Checking…'
+                                                    : 'Updates',
+                                                style: const TextStyle(
+                                                  color: Color(0xFF1F4E79),
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Image.asset(
+                                    'assets/app_icon.png',
+                                    width: 22,
+                                    height: 22,
+                                    errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      _appVersion.isNotEmpty
+                                          ? 'CCS Sleep Studio $_appVersion'
+                                          : 'CCS Sleep Studio',
+                                      overflow: TextOverflow.ellipsis,
+                                      softWrap: false,
+                                      style: const TextStyle(
+                                        color: Color(0xFF555555),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),

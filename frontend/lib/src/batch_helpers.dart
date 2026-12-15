@@ -836,7 +836,7 @@ String _normalizeFsPath(String p) =>
     p.replaceAll(r'\', '/').replaceAll(RegExp(r'/+$'), '').toLowerCase();
 
 String _baseNameOf(String p) =>
-    p.split(Platform.isWindows ? r'\' : '/').last;
+    p.split(RegExp(r'[\\/]')).last;
 
 /// Finds a matching scoring file for [eegPath] across [customFolder] (if set)
 /// and the recording's own directory, checking all supported scoring formats.

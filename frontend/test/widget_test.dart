@@ -18,6 +18,7 @@ void main() {
 
     expect(find.text('Jump to epoch:'), findsOneWidget);
     expect(find.textContaining('Ready'), findsOneWidget);
+    expect(find.text('Updates'), findsOneWidget);
     expect(find.text('CCS Sleep Studio v1.1.3 (build 9)'), findsOneWidget);
   });
 
