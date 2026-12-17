@@ -907,7 +907,8 @@ String findBatchScoringForRecording({
         lowerName.contains('_analyse_') ||
         lowerName.endsWith('_respiratory.json') ||
         lowerName.endsWith('_plm.json') ||
-        lowerName.endsWith('_cap.json');
+        lowerName.endsWith('_cap.json') ||
+        lowerName.endsWith('.ccsanalysis');
   }
 
   final postfixHasExt = kBatchScoringExtensions.any(

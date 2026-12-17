@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'analysis_bundle.dart';
 import 'models.dart';
 
 /// Clinical research-level Rapid Eye Movement (REM) detector.
@@ -517,42 +518,28 @@ List<double> _smoothedDerivative(List<double> data, double fs) {
   return diff;
 }
 
-/// Saves REM detection sidecar as `<stem>.ccsrem` (and `<stem>_rem.json` for legacy compatibility).
+/// Saves REM detection sidecar into `<stem>.ccsanalysis` (`sections.rem`),
+/// absorbing any legacy sidecars and deleting obsolete duplicates after verification.
 Future<String> saveRemReport(
   String recordingPath,
   RemAnalysisReport report, {
   String? outputDir,
 }) async {
   final name = recordingPath.split(RegExp(r'[\\/]')).last;
-  final stem = name.replaceAll(RegExp(r'\.[^.]+$'), '');
-  final dir = (outputDir != null && outputDir.trim().isNotEmpty)
-      ? outputDir.trim()
-      : File(recordingPath).parent.path;
-
-  final primaryPath = '$dir${Platform.pathSeparator}$stem.ccsrem';
-  final legacyPath = '$dir${Platform.pathSeparator}${stem}_rem.json';
-
-  final jsonStr = const JsonEncoder.withIndent('  ').convert(report.toJson(recordingName: name));
-  await File(primaryPath).writeAsString(jsonStr);
-  try {
-    await File(legacyPath).writeAsString(jsonStr);
-  } catch (_) {}
-
-  return primaryPath;
+  return writeAnalysisSections(
+    recordingPath,
+    {AnalysisSection.rem: report.toJson(recordingName: name)},
+    outputDir: outputDir,
+    absorbLegacy: true,
+    deleteLegacyAfterVerify: true,
+  );
 }
 
-/// Loads REM events from `<stem>.ccsrem` or `<stem>_rem.json`.
+/// Loads REM events from `<stem>.ccsanalysis`, falling back to `<stem>.ccsrem` or `<stem>_rem.json`.
 Future<List<ScoredEvent>> loadRemEvents(String recordingPath) async {
-  final name = recordingPath.split(RegExp(r'[\\/]')).last;
-  final stem = name.replaceAll(RegExp(r'\.[^.]+$'), '');
-  final dir = File(recordingPath).parent.path;
-  final primary = File('$dir${Platform.pathSeparator}$stem.ccsrem');
-  final legacy = File('$dir${Platform.pathSeparator}${stem}_rem.json');
-
-  final file = primary.existsSync() ? primary : (legacy.existsSync() ? legacy : null);
-  if (file == null) return const [];
+  final map = await loadAnalysisSectionMap(recordingPath, AnalysisSection.rem);
+  if (map == null) return const [];
   try {
-    final map = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
     final rawEvents = map['events'] as List?;
     if (rawEvents == null) return const [];
     final res = <ScoredEvent>[];
@@ -600,19 +587,7 @@ Future<List<ScoredEvent>> loadRemEvents(String recordingPath) async {
   }
 }
 
-/// Loads REM report map from `<stem>.ccsrem` or `<stem>_rem.json`.
+/// Loads REM report map from `<stem>.ccsanalysis`, `<stem>.ccsrem`, or `<stem>_rem.json`.
 Future<Map<String, dynamic>?> loadRemReport(String recordingPath) async {
-  final name = recordingPath.split(RegExp(r'[\\/]')).last;
-  final stem = name.replaceAll(RegExp(r'\.[^.]+$'), '');
-  final dir = File(recordingPath).parent.path;
-  final primary = File('$dir${Platform.pathSeparator}$stem.ccsrem');
-  final legacy = File('$dir${Platform.pathSeparator}${stem}_rem.json');
-
-  final file = primary.existsSync() ? primary : (legacy.existsSync() ? legacy : null);
-  if (file == null) return null;
-  try {
-    return jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-  } catch (_) {
-    return null;
-  }
+  return loadAnalysisSectionMap(recordingPath, AnalysisSection.rem);
 }

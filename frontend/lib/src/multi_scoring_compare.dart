@@ -211,6 +211,7 @@ List<String> findScoringSidecars(String recordingPath) {
         lower.endsWith('.ccspac') ||
         lower.endsWith('.ccscore') ||
         lower.endsWith('.ccsnlg') ||
+        lower.endsWith('.ccsanalysis') ||
         lower.endsWith('.ccsmeta') ||
         lower.endsWith('.ccseeg')) {
       continue;

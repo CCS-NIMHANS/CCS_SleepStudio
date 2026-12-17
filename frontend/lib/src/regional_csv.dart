@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'analysis_bundle.dart';
 import 'batch_metadata.dart';
 import 'edf_loader.dart';
 import 'version.dart';
@@ -135,9 +136,12 @@ Future<String> compileRegionalCsvFiles(
       subjectId = meta[idCol] ?? '';
     }
 
-    // Look for companion reports (.ccscap, .ccsrespiratory, .ccsplm or legacy _cap.json, etc.)
+    // Look for companion reports in unified .ccsanalysis first, falling back to legacy sidecars.
     final srcPath = recordingPaths[path] ?? edfPath;
-    final capSummary = extractCompanionJsonSummary(
+    final bundlePaths = candidateCompanionPaths(file, srcPath, '.ccsanalysis');
+    final capSummary = _extractSectionSummaryWithFallback(
+      bundlePaths,
+      AnalysisSection.cap,
       [
         ...candidateCompanionPaths(file, srcPath, '.ccscap'),
         ...candidateCompanionPaths(file, srcPath, '_cap.json'),
@@ -145,7 +149,9 @@ Future<String> compileRegionalCsvFiles(
       prefix: 'CAP_',
       sections: const ['summary'],
     );
-    final respSummary = extractCompanionJsonSummary(
+    final respSummary = _extractSectionSummaryWithFallback(
+      bundlePaths,
+      AnalysisSection.respiratory,
       [
         ...candidateCompanionPaths(file, srcPath, '.ccsrespiratory'),
         ...candidateCompanionPaths(file, srcPath, '_respiratory.json'),
@@ -153,7 +159,9 @@ Future<String> compileRegionalCsvFiles(
       prefix: 'RESP_',
       sections: const ['summary', 'flags'],
     );
-    final plmSummary = extractCompanionJsonSummary(
+    final plmSummary = _extractSectionSummaryWithFallback(
+      bundlePaths,
+      AnalysisSection.plm,
       [
         ...candidateCompanionPaths(file, srcPath, '.ccsplm'),
         ...candidateCompanionPaths(file, srcPath, '_plm.json'),
@@ -253,6 +261,67 @@ List<String> candidateCompanionPaths(File file, String? srcPath, String suffix) 
     }
   }
   return candidates;
+}
+
+Map<String, String> _extractSectionSummaryWithFallback(
+  List<String> bundlePaths,
+  String bundleSection,
+  List<String> legacyCandidates, {
+  required String prefix,
+  List<String> sections = const ['summary'],
+}) {
+  final fromBundle = extractBundleSectionSummary(
+    bundlePaths,
+    bundleSection,
+    prefix: prefix,
+    sections: sections,
+  );
+  if (fromBundle.isNotEmpty) return fromBundle;
+  return extractCompanionJsonSummary(
+    legacyCandidates,
+    prefix: prefix,
+    sections: sections,
+  );
+}
+
+/// Extracts metric columns for [bundleSection] from candidate `.ccsanalysis` bundles.
+Map<String, String> extractBundleSectionSummary(
+  List<String> bundlePaths,
+  String bundleSection, {
+  required String prefix,
+  List<String> sections = const ['summary'],
+}) {
+  final summary = <String, String>{};
+  for (final bPath in bundlePaths) {
+    final bFile = File(bPath);
+    if (!bFile.existsSync()) continue;
+    try {
+      final decoded = jsonDecode(bFile.readAsStringSync());
+      if (decoded is! Map) continue;
+      final bundleSections = decoded['sections'];
+      if (bundleSections is! Map) continue;
+      final sectionPayload = bundleSections[bundleSection];
+      if (sectionPayload is! Map) continue;
+      for (final sec in sections) {
+        final map = sectionPayload[sec];
+        if (map is Map) {
+          for (final e in map.entries) {
+            final k = e.key.toString();
+            final v = e.value;
+            final col = k.toUpperCase().startsWith(prefix.toUpperCase())
+                ? k
+                : '$prefix$k';
+            final val = v is num
+                ? (v.isFinite ? v.toStringAsFixed(3) : '')
+                : (v?.toString() ?? '');
+            summary[col] = val;
+          }
+        }
+      }
+      if (summary.isNotEmpty) break;
+    } catch (_) {}
+  }
+  return summary;
 }
 
 /// Extracts metric columns from companion JSON reports.

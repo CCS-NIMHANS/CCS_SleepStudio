@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'analysis_bundle.dart';
+
 /// Analyses the native AnalyseNidra engine can run (`--analyses`).
 const List<(String, String, String)> kAnalyseNidraAnalyses = [
   (
@@ -307,23 +309,37 @@ class NlgOverlayData {
 }
 
 String nlgSidecarPath(String recordingPath, {String? outputDir}) {
+  final bundlePath = analysisBundlePath(recordingPath, outputDir: outputDir);
+  if (hasAnalysisSectionSync(recordingPath, AnalysisSection.nlg, outputDir: outputDir)) {
+    final bundle = readAnalysisBundleSync(recordingPath, outputDir: outputDir);
+    if (bundle != null && (bundle['sections'] as Map?)?[AnalysisSection.nlg] != null) {
+      return bundlePath;
+    }
+  }
   final sep = Platform.pathSeparator;
-  final name = recordingPath.split(RegExp(r'[\\/]')).last;
-  final stem = name.replaceAll(RegExp(r'\.[^.]+$'), '');
+  final stem = recordingStem(recordingPath);
   final dir = (outputDir != null && outputDir.trim().isNotEmpty)
       ? outputDir.trim()
       : File(recordingPath).parent.path;
-  return '$dir$sep${stem}_analyse_nlg.json';
+  for (final suffix in kLegacySectionSuffixes[AnalysisSection.nlg] ?? const []) {
+    final cand = '$dir$sep$stem$suffix';
+    if (File(cand).existsSync()) return cand;
+  }
+  return bundlePath;
 }
 
 Future<NlgOverlayData?> loadNlgOverlay(String recordingPath, {String? outputDir}) async {
-  final path = nlgSidecarPath(recordingPath, outputDir: outputDir);
-  final file = File(path);
-  if (!await file.exists()) return null;
+  final json = await loadAnalysisSectionMap(
+    recordingPath,
+    AnalysisSection.nlg,
+    outputDir: outputDir,
+  );
+  if (json == null) return null;
   try {
-    final json = jsonDecode(await file.readAsString());
-    if (json is! Map<String, dynamic>) return null;
-    return NlgOverlayData.fromReport(json, path);
+    return NlgOverlayData.fromReport(
+      json,
+      nlgSidecarPath(recordingPath, outputDir: outputDir),
+    );
   } catch (_) {
     return null;
   }
