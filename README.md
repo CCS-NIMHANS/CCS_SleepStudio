@@ -78,7 +78,9 @@ mv ~/Downloads/CCS\ Sleep\ Studio.app /Applications/
 > **Tip (Finder alternative):** In Finder, **Right-click (or Control-click)** `CCS Sleep Studio.app` → select **Open** → click **Open** on the security confirmation prompt. You only need to do this once.
 
 <p align="center">
-  <img src="screenshots/main.png" width="920" alt="CCS Sleep Studio Main Window">
+  <img src="screenshots/sleep_workflow_demo.gif" width="900" alt="CCS Sleep Studio 6-Step Sleep EEG Workflow Demo">
+  <br>
+  <sub><b>6-Step Sleep EEG Workflow Walkthrough:</b> Open Raw PSG → One-Click AASM Montage → AI AutoscoreNidra (YASA + SleepGPT) → 60 FPS Caliper Review → All-in-One CAP / REM / AnalyseNidra Pipeline → 8-Page Clinical PDF Report</sub>
 </p>
 
 ---
