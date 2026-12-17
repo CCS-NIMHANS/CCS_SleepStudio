@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'analysis_bundle.dart';
 import 'models.dart';
 
 // ─── Event digits used for respiratory / limb-movement markers ──────────────
@@ -87,6 +88,26 @@ String capReportPath(String recordingPath) {
 
 Future<Map<String, dynamic>?> loadPsgReport(String path) async {
   try {
+    if (path.toLowerCase().endsWith('.ccsanalysis')) {
+      return null;
+    }
+    // Check unified .ccsanalysis bundle first when a legacy path is passed.
+    final section = sectionForLegacyFilePath(path);
+    final stemBase = stripLegacySectionSuffix(path);
+    if (section != null && stemBase != null) {
+      final bundleFile = File('$stemBase.ccsanalysis');
+      if (await bundleFile.exists()) {
+        final decoded = jsonDecode(await bundleFile.readAsString());
+        if (decoded is Map) {
+          final sections = decoded['sections'];
+          if (sections is Map && sections[section] is Map) {
+            final secMap = sections[section] as Map;
+            return secMap.map((k, v) => MapEntry(k.toString(), v));
+          }
+        }
+      }
+    }
+
     var file = File(path);
     if (!await file.exists()) {
       // Try fallback between streamlined and legacy

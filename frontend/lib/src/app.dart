@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'analyse_options.dart';
+import 'analysis_bundle.dart';
 import 'autoscore_command.dart';
 import 'batch_helpers.dart';
 import 'batch_pipeline.dart';
@@ -2932,28 +2933,27 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
           final isCurrentActive = active != null &&
               jobs.any((job) => job.edfPath == active || job.originalPath == active);
 
-          // Copy companion files alongside recording if needed
+          // Consolidate all AnalyseNidra JSON sidecars (and any legacy sidecars) into
+          // `<stem>.ccsanalysis`, then remove obsolete duplicates after verification.
           for (final job in jobs) {
             final targetPath = job.originalPath ?? job.edfPath;
-            final base = _sidecarPath(targetPath, '');
-            final anSpindles = File('${base}_analyse_spindles.json');
-            final stdSpindles = File('${base}_spindles.json');
-            final ccsSpindles = File('$base.ccsspindles');
-            if (anSpindles.existsSync() && !stdSpindles.existsSync()) {
-              try { anSpindles.copySync(stdSpindles.path); } catch (_) {}
-            }
-            if (anSpindles.existsSync() && !ccsSpindles.existsSync()) {
-              try { anSpindles.copySync(ccsSpindles.path); } catch (_) {}
-            }
-            final anSlowWaves = File('${base}_analyse_slow_waves.json');
-            final stdSlowWaves = File('${base}_slow_waves.json');
-            final ccsSlowWaves = File('$base.ccsslowwaves');
-            if (anSlowWaves.existsSync() && !stdSlowWaves.existsSync()) {
-              try { anSlowWaves.copySync(stdSlowWaves.path); } catch (_) {}
-            }
-            if (anSlowWaves.existsSync() && !ccsSlowWaves.existsSync()) {
-              try { anSlowWaves.copySync(ccsSlowWaves.path); } catch (_) {}
-            }
+            final baseDir = (outputDir != null && outputDir.trim().isNotEmpty)
+                ? outputDir.trim()
+                : File(targetPath).parent.path;
+            final stem = recordingStem(targetPath);
+            final base = '$baseDir${Platform.pathSeparator}$stem';
+            consolidateLegacySidecarsSync(
+              targetPath,
+              outputDir: outputDir,
+              freshSectionFiles: {
+                AnalysisSection.core: '${base}_analyse_core.json',
+                AnalysisSection.pac: '${base}_analyse_pac.json',
+                AnalysisSection.slowWaves: '${base}_analyse_slow_waves.json',
+                AnalysisSection.spindles: '${base}_analyse_spindles.json',
+                AnalysisSection.nlg: '${base}_analyse_nlg.json',
+              },
+              deleteLegacyAfterVerify: true,
+            );
           }
 
           if (analyseOptions.runsNlg && isCurrentActive) {
@@ -4446,7 +4446,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               options: options,
             );
 
-            await saveRemReport(path, report);
+            final savedRemPath = await saveRemReport(path, report);
 
             if (mounted) Navigator.of(context).pop(); // dismiss progress
 
@@ -4520,7 +4520,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                         const SizedBox(height: 12),
                         Text(
                           '${report.totalEvents} markers added to the recording hypnogram and waveform. '
-                          'Detailed report saved to ${_basename(path)}.ccsrem',
+                          'Detailed report saved to ${_basename(savedRemPath)}',
                           style: const TextStyle(fontSize: 12, color: Colors.black87),
                         ),
                       ],
@@ -4767,20 +4767,26 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               );
             }
 
+            final edfBase = _sidecarPath(edfPath, '');
+            consolidateLegacySidecarsSync(
+              path,
+              freshSectionFiles: {
+                if (detectSpindles)
+                  AnalysisSection.spindles: '${edfBase}_analyse_spindles.json',
+                if (detectSlowWaves)
+                  AnalysisSection.slowWaves: '${edfBase}_analyse_slow_waves.json',
+              },
+              deleteLegacyAfterVerify: true,
+            );
+
             final newEvents = <ScoredEvent>[];
             if (detectSpindles) {
-              final spindles = await loadAnalyseNidraSpindles(edfPath);
+              final spindles = await loadAnalyseNidraSpindles(path);
               newEvents.addAll(spindles);
-              if (tempDir != null) {
-                await _copyCompanionJson(edfPath, path, '_spindles.json');
-              }
             }
             if (detectSlowWaves) {
-              final slowWaves = await loadAnalyseNidraSlowWaves(edfPath);
+              final slowWaves = await loadAnalyseNidraSlowWaves(path);
               newEvents.addAll(slowWaves);
-              if (tempDir != null) {
-                await _copyCompanionJson(edfPath, path, '_slow_waves.json');
-              }
             }
 
             final merged = _mergeScoredEvents([...v.scoredEvents, ...newEvents]);
@@ -4837,30 +4843,6 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         },
       ),
     );
-  }
-
-  Future<void> _copyCompanionJson(String srcEdf, String dstTarget, String suffix) async {
-    final srcStem = srcEdf.replaceAll(RegExp(r'\.[^.]+$'), '');
-    final dstStem = dstTarget.replaceAll(RegExp(r'\.[^.]+$'), '');
-    for (final cand in [
-      '$srcStem$suffix',
-      '${srcStem}_analyse$suffix',
-      '$srcStem.${suffix.replaceFirst('_', '')}',
-    ]) {
-      final f = File(cand);
-      if (f.existsSync()) {
-        try {
-          await f.copy('$dstStem$suffix');
-          // Also copy to streamlined extension if applicable
-          if (suffix.contains('spindles')) {
-            await f.copy('$dstStem.ccsspindles');
-          } else if (suffix.contains('slow_waves')) {
-            await f.copy('$dstStem.ccsslowwaves');
-          }
-          break;
-        } catch (_) {}
-      }
-    }
   }
 
   // ─── Respiratory (OSA) & PLM analysis ────────────────────────────────────
@@ -4947,6 +4929,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
     }
     final executable = detectAnalyseNidraExecutable();
     Directory? tempDir;
+    Directory? outTmpDir;
     try {
       _setStatus('Reading PSG channels…');
       final (edf, tmp) = await _nativeEdfFor(path);
@@ -4969,14 +4952,16 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         return;
       }
       final scoringPath = await _saveScoringForPsg(path, v);
-      final outPath = respiratoryReportPath(path);
+      outTmpDir = await Directory.systemTemp.createTemp('ccs_resp_out_');
+      final tmpOutPath =
+          '${outTmpDir.path}${Platform.pathSeparator}${recordingStem(path)}_respiratory.json';
       final args = buildRespiratoryArgs(
         edfPath: edf,
         settings: settings,
         scoringPath: scoringPath,
         lightsOffSeconds: _config.lightsOffSeconds,
         lightsOnSeconds: _config.lightsOnSeconds,
-        outPath: outPath,
+        outPath: tmpOutPath,
       );
       if (!mounted) return;
       final (exitCode, logs) = await runAnalyseNidraWithProgress(
@@ -4985,7 +4970,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         executable: executable,
         arguments: args,
       );
-      final report = exitCode == 0 ? await loadPsgReport(outPath) : null;
+      final report = exitCode == 0 ? await loadPsgReport(tmpOutPath) : null;
       if (report == null) {
         _setStatus('Respiratory analysis failed');
         _showTextDialog(
@@ -4994,6 +4979,12 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         );
         return;
       }
+      final bundlePath = await writeAnalysisSections(
+        path,
+        {AnalysisSection.respiratory: report},
+        absorbLegacy: true,
+        deleteLegacyAfterVerify: true,
+      );
       final events = respiratoryEventsFromReport(report);
       final ahi = (report['summary'] as Map?)?['AHI'];
       _replacePsgEvents(
@@ -5010,12 +5001,17 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         warnings: [
           for (final w in (report['warnings'] as List? ?? const [])) w.toString(),
         ],
-        reportPath: outPath,
+        reportPath: bundlePath,
       );
     } catch (e) {
       _setStatus('Respiratory analysis failed: $e');
       if (mounted) _showTextDialog('Respiratory analysis failed', '$e');
     } finally {
+      if (outTmpDir != null) {
+        try {
+          await outTmpDir.delete(recursive: true);
+        } catch (_) {}
+      }
       if (tempDir != null) {
         try {
           await tempDir.delete(recursive: true);
@@ -5040,14 +5036,14 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
     }
     final executable = detectAnalyseNidraExecutable();
     Directory? tempDir;
+    Directory? outTmpDir;
     try {
       _setStatus('Reading PSG channels…');
       final (edf, tmp) = await _nativeEdfFor(path);
       tempDir = tmp;
       final signals = await listPsgSignals(executable, edf);
       if (!mounted) return;
-      final respPath = respiratoryReportPath(path);
-      final hasResp = File(respPath).existsSync();
+      final hasResp = hasAnalysisSectionSync(path, AnalysisSection.respiratory);
       final settings = await showDialog<Map<String, dynamic>>(
         context: context,
         builder: (_) => PlmAnalysisDialog(
@@ -5061,15 +5057,20 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         return;
       }
       final scoringPath = await _saveScoringForPsg(path, v);
-      final outPath = plmReportPath(path);
+      outTmpDir = await Directory.systemTemp.createTemp('ccs_plm_out_');
+      final respTmp = hasResp
+          ? materializeSectionTempFileSync(path, AnalysisSection.respiratory, outTmpDir)
+          : null;
+      final tmpOutPath =
+          '${outTmpDir.path}${Platform.pathSeparator}${recordingStem(path)}_plm.json';
       final args = buildPlmArgs(
         edfPath: edf,
         settings: settings,
         scoringPath: scoringPath,
-        respiratoryJson: hasResp ? respPath : null,
+        respiratoryJson: respTmp?.path,
         lightsOffSeconds: _config.lightsOffSeconds,
         lightsOnSeconds: _config.lightsOnSeconds,
-        outPath: outPath,
+        outPath: tmpOutPath,
       );
       if (!mounted) return;
       final (exitCode, logs) = await runAnalyseNidraWithProgress(
@@ -5078,7 +5079,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         executable: executable,
         arguments: args,
       );
-      final report = exitCode == 0 ? await loadPsgReport(outPath) : null;
+      final report = exitCode == 0 ? await loadPsgReport(tmpOutPath) : null;
       if (report == null) {
         _setStatus('PLM analysis failed');
         _showTextDialog(
@@ -5087,6 +5088,12 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         );
         return;
       }
+      final bundlePath = await writeAnalysisSections(
+        path,
+        {AnalysisSection.plm: report},
+        absorbLegacy: true,
+        deleteLegacyAfterVerify: true,
+      );
       final events = plmEventsFromReport(report);
       final plmsi = (report['summary'] as Map?)?['PLMS_index'];
       _replacePsgEvents(
@@ -5103,12 +5110,17 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         warnings: [
           for (final w in (report['warnings'] as List? ?? const [])) w.toString(),
         ],
-        reportPath: outPath,
+        reportPath: bundlePath,
       );
     } catch (e) {
       _setStatus('PLM analysis failed: $e');
       if (mounted) _showTextDialog('PLM analysis failed', '$e');
     } finally {
+      if (outTmpDir != null) {
+        try {
+          await outTmpDir.delete(recursive: true);
+        } catch (_) {}
+      }
       if (tempDir != null) {
         try {
           await tempDir.delete(recursive: true);
@@ -5138,16 +5150,15 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
     }
     final executable = detectAnalyseNidraExecutable();
     Directory? tempDir;
+    Directory? outTmpDir;
     try {
       _setStatus('Reading PSG channels…');
       final (edf, tmp) = await _nativeEdfFor(path);
       tempDir = tmp;
       final signals = await listPsgSignals(executable, edf);
       if (!mounted) return;
-      final respPath = respiratoryReportPath(path);
-      final plmPath = plmReportPath(path);
-      final hasResp = File(respPath).existsSync();
-      final hasPlm = File(plmPath).existsSync();
+      final hasResp = hasAnalysisSectionSync(path, AnalysisSection.respiratory);
+      final hasPlm = hasAnalysisSectionSync(path, AnalysisSection.plm);
       final manualCount = v.scoredEvents
           .where(
             (e) =>
@@ -5171,16 +5182,24 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         return;
       }
       final scoringPath = await _saveScoringForPsg(path, v);
-      final outPath = capReportPath(path);
+      outTmpDir = await Directory.systemTemp.createTemp('ccs_cap_out_');
+      final respTmp = hasResp
+          ? materializeSectionTempFileSync(path, AnalysisSection.respiratory, outTmpDir)
+          : null;
+      final plmTmp = hasPlm
+          ? materializeSectionTempFileSync(path, AnalysisSection.plm, outTmpDir)
+          : null;
+      final tmpOutPath =
+          '${outTmpDir.path}${Platform.pathSeparator}${recordingStem(path)}_cap.json';
       final args = buildCapArgs(
         edfPath: edf,
         settings: settings,
         scoringPath: scoringPath,
-        respiratoryJson: hasResp ? respPath : null,
-        plmJson: hasPlm ? plmPath : null,
+        respiratoryJson: respTmp?.path,
+        plmJson: plmTmp?.path,
         lightsOffSeconds: _config.lightsOffSeconds,
         lightsOnSeconds: _config.lightsOnSeconds,
-        outPath: outPath,
+        outPath: tmpOutPath,
       );
       if (!mounted) return;
       final (exitCode, logs) = await runAnalyseNidraWithProgress(
@@ -5189,7 +5208,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         executable: executable,
         arguments: args,
       );
-      final report = exitCode == 0 ? await loadPsgReport(outPath) : null;
+      final report = exitCode == 0 ? await loadPsgReport(tmpOutPath) : null;
       if (report == null) {
         _setStatus('CAP analysis failed');
         _showTextDialog(
@@ -5198,6 +5217,16 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         );
         return;
       }
+      final bundlePath = await writeAnalysisSections(
+        path,
+        {AnalysisSection.cap: report},
+        absorbLegacy: true,
+        deleteLegacyAfterVerify: true,
+        extraLegacyFilesToDelete: [
+          '${File(edf).parent.path}${Platform.pathSeparator}${recordingStem(path)}_cap.json',
+          '${File(edf).parent.path}${Platform.pathSeparator}${recordingStem(edf)}_cap.json',
+        ],
+      );
       final events = capEventsFromReport(
         report,
         aPhases: settings['showAPhases'] != false,
@@ -5219,12 +5248,17 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         warnings: [
           for (final w in (report['warnings'] as List? ?? const [])) w.toString(),
         ],
-        reportPath: outPath,
+        reportPath: bundlePath,
       );
     } catch (e) {
       _setStatus('CAP analysis failed: $e');
       if (mounted) _showTextDialog('CAP analysis failed', '$e');
     } finally {
+      if (outTmpDir != null) {
+        try {
+          await outTmpDir.delete(recursive: true);
+        } catch (_) {}
+      }
       if (tempDir != null) {
         try {
           await tempDir.delete(recursive: true);
@@ -5243,9 +5277,9 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
       _setStatus('Load a PSG recording first');
       return;
     }
-    final resp = await loadPsgReport(respiratoryReportPath(path));
-    final plm = await loadPsgReport(plmReportPath(path));
-    final cap = await loadPsgReport(capReportPath(path));
+    final resp = await loadAnalysisSectionMap(path, AnalysisSection.respiratory);
+    final plm = await loadAnalysisSectionMap(path, AnalysisSection.plm);
+    final cap = await loadAnalysisSectionMap(path, AnalysisSection.cap);
     final spindles = await loadAnalyseNidraSpindles(path);
     final slowWaves = await loadAnalyseNidraSlowWaves(path);
     final remEvents = await loadRemEvents(path);
@@ -5990,17 +6024,19 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
     }
 
     final activeForReport = _activePath;
-    final respiratoryPath = activeForReport == null
-        ? null
-        : respiratoryReportPath(activeForReport);
-    final plmPath = activeForReport == null ? null : plmReportPath(activeForReport);
-    final capPath = activeForReport == null ? null : capReportPath(activeForReport);
-    final nlgPath = activeForReport == null ? null : nlgSidecarPath(activeForReport);
+    final hasRespiratory = activeForReport != null &&
+        hasAnalysisSectionSync(activeForReport, AnalysisSection.respiratory);
+    final hasPlm = activeForReport != null &&
+        hasAnalysisSectionSync(activeForReport, AnalysisSection.plm);
+    final hasCap = activeForReport != null &&
+        hasAnalysisSectionSync(activeForReport, AnalysisSection.cap);
+    final hasNlg = activeForReport != null &&
+        hasAnalysisSectionSync(activeForReport, AnalysisSection.nlg);
     final selectedPages = await _showPageSelectionDialog(
-      hasRespiratory: respiratoryPath != null && File(respiratoryPath).existsSync(),
-      hasPlm: plmPath != null && File(plmPath).existsSync(),
-      hasCap: capPath != null && File(capPath).existsSync(),
-      hasNlg: nlgPath != null && File(nlgPath).existsSync(),
+      hasRespiratory: hasRespiratory,
+      hasPlm: hasPlm,
+      hasCap: hasCap,
+      hasNlg: hasNlg,
     );
     if (selectedPages == null) {
       _setStatus('Report export cancelled');
@@ -6009,7 +6045,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
 
     final output = await FilePicker.saveFile(
       dialogTitle: 'Export Publication-Grade Sleep Report (PDF)',
-      fileName: '${_basename(_activePath ?? 'sleep_report')}.report.pdf',
+      fileName: '${recordingStem(_activePath ?? 'sleep_report')}.report.pdf',
       type: FileType.custom,
       allowedExtensions: ['pdf'],
     );
@@ -6034,17 +6070,25 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
       }
     }
 
-    final respiratoryReport = selectedPages[5] && respiratoryPath != null
-        ? await loadPsgReport(respiratoryPath)
+    final summaryRespiratoryReport = activeForReport != null
+        ? await loadAnalysisSectionMap(activeForReport, AnalysisSection.respiratory)
         : null;
-    final plmReport = selectedPages[6] && plmPath != null
-        ? await loadPsgReport(plmPath)
+    final summaryPlmReport = activeForReport != null
+        ? await loadAnalysisSectionMap(activeForReport, AnalysisSection.plm)
         : null;
-    final capReport = selectedPages.length > 7 && selectedPages[7] && capPath != null
-        ? await loadPsgReport(capPath)
+    final summaryCapReport = activeForReport != null
+        ? await loadAnalysisSectionMap(activeForReport, AnalysisSection.cap)
         : null;
-    final nlgReport = selectedPages.length > 8 && selectedPages[8] && nlgPath != null
-        ? await loadPsgReport(nlgPath)
+    final summaryNlgReport = activeForReport != null
+        ? await loadAnalysisSectionMap(activeForReport, AnalysisSection.nlg)
+        : null;
+    final respiratoryReport = selectedPages[5] ? summaryRespiratoryReport : null;
+    final plmReport = selectedPages[6] ? summaryPlmReport : null;
+    final capReport = selectedPages.length > 7 && selectedPages[7]
+        ? summaryCapReport
+        : null;
+    final nlgReport = selectedPages.length > 8 && selectedPages[8]
+        ? summaryNlgReport
         : null;
     final remReport = _activePath != null ? await loadRemReport(_activePath!) : null;
 
@@ -6058,10 +6102,10 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
       capReport: capReport,
       nlgReport: nlgReport,
       remReport: remReport,
-      summaryRespiratoryReport: respiratoryPath != null ? await loadPsgReport(respiratoryPath) : null,
-      summaryPlmReport: plmPath != null ? await loadPsgReport(plmPath) : null,
-      summaryCapReport: capPath != null ? await loadPsgReport(capPath) : null,
-      summaryNlgReport: nlgPath != null ? await loadPsgReport(nlgPath) : null,
+      summaryRespiratoryReport: summaryRespiratoryReport,
+      summaryPlmReport: summaryPlmReport,
+      summaryCapReport: summaryCapReport,
+      summaryNlgReport: summaryNlgReport,
       metadata: ReportMetadata(
         title: _config.reportTitle,
         studySite: _config.studySite,
@@ -6089,7 +6133,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
     }
     final output = await FilePicker.saveFile(
       dialogTitle: 'Export Sleep Report (PDF)',
-      fileName: '${_basename(_activePath ?? 'sleep_report')}.report.pdf',
+      fileName: '${recordingStem(_activePath ?? 'sleep_report')}.report.pdf',
       type: FileType.custom,
       allowedExtensions: ['pdf'],
     );
@@ -6107,51 +6151,18 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
     List<Map<String, String>> regionalRows = const [];
 
     if (_activePath != null) {
-      final base = _sidecarPath(_activePath!, '');
-      final coreFile = File('${base}_analyse_core.json');
-      final spindleFile = File('${base}_analyse_spindles.json');
-      final slowWaveFile = File('${base}_analyse_slow_waves.json');
-      final pacFile = File('${base}_analyse_pac.json');
+      final active = _activePath!;
+      final base = _sidecarPath(active, '');
       var regionalFile = File('${base}_analyse_regional.csv');
       if (!regionalFile.existsSync()) {
         final chFile = File('${base}_analyse_channel.csv');
         if (chFile.existsSync()) regionalFile = chFile;
       }
 
-      try {
-        if (await coreFile.exists()) {
-          coreData =
-              jsonDecode(await coreFile.readAsString()) as Map<String, dynamic>;
-        }
-      } catch (e) {
-        print('Error parsing core features sidecar: $e');
-      }
-      try {
-        if (await spindleFile.exists()) {
-          spindleData =
-              jsonDecode(await spindleFile.readAsString())
-                  as Map<String, dynamic>;
-        }
-      } catch (e) {
-        print('Error parsing spindle features sidecar: $e');
-      }
-      try {
-        if (await slowWaveFile.exists()) {
-          slowWaveData =
-              jsonDecode(await slowWaveFile.readAsString())
-                  as Map<String, dynamic>;
-        }
-      } catch (e) {
-        print('Error parsing slow-wave features sidecar: $e');
-      }
-      try {
-        if (await pacFile.exists()) {
-          pacData =
-              jsonDecode(await pacFile.readAsString()) as Map<String, dynamic>;
-        }
-      } catch (e) {
-        print('Error parsing PAC features sidecar: $e');
-      }
+      coreData = await loadAnalysisSectionMap(active, AnalysisSection.core);
+      spindleData = await loadAnalysisSectionMap(active, AnalysisSection.spindles);
+      slowWaveData = await loadAnalysisSectionMap(active, AnalysisSection.slowWaves);
+      pacData = await loadAnalysisSectionMap(active, AnalysisSection.pac);
       try {
         if (await regionalFile.exists()) {
           regionalRows = _parseCsvTable(await regionalFile.readAsString());
@@ -9515,7 +9526,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
             ),
             const SizedBox(height: 4),
             const Text(
-              'Per-recording results are saved beside each recording (…_respiratory.json, …_plm.json, …_cap.json) so they appear as markers '
+              'Per-recording results are saved beside each recording (<stem>.ccsanalysis) so they appear as markers '
               '(Utilities → Show / Remove OSA, PLM & CAP Markers) and in the PDF report.',
               style: TextStyle(fontSize: 11, color: Colors.black54),
             ),
@@ -9902,6 +9913,11 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               );
             },
             onSuccess: (r, log) {
+              consolidateLegacySidecarsSync(
+                r.source,
+                outputDir: outDir,
+                deleteLegacyAfterVerify: true,
+              );
               r.regional = pipelineOutputFromLog(log, 'REGIONAL') ??
                   (() {
                     final stem = _basename(r.source).replaceAll(RegExp(r'\.[^.]+$'), '');
@@ -9936,8 +9952,33 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                 throw PipelineSkip('no scoring file');
               }
               final input = featureInput(r);
-              final capOutPath = '${outDir ?? File(r.source).parent.path}${Platform.pathSeparator}'
-                  '${_basename(r.source).replaceAll(RegExp(r'\.[^.]+$'), '')}_cap.json';
+              final stem = recordingStem(r.source);
+              final capOutPath =
+                  '${Directory.systemTemp.path}${Platform.pathSeparator}ccs_batch_cap_${stem}_$pid.json';
+              final respTmp = hasAnalysisSectionSync(
+                r.source,
+                AnalysisSection.respiratory,
+                outputDir: outDir,
+              )
+                  ? materializeSectionTempFileSync(
+                      r.source,
+                      AnalysisSection.respiratory,
+                      Directory.systemTemp,
+                      outputDir: outDir,
+                    )
+                  : null;
+              final plmTmp = hasAnalysisSectionSync(
+                r.source,
+                AnalysisSection.plm,
+                outputDir: outDir,
+              )
+                  ? materializeSectionTempFileSync(
+                      r.source,
+                      AnalysisSection.plm,
+                      Directory.systemTemp,
+                      outputDir: outDir,
+                    )
+                  : null;
               return [
                 '--cap',
                 input,
@@ -9946,18 +9987,19 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                 '--sensitivity',
                 _batchPsgCapSensitivity,
                 if (effectiveCapEeg.isNotEmpty) ...['--eeg', effectiveCapEeg],
+                if (respTmp != null) ...['--respiratory-json', respTmp.path],
+                if (plmTmp != null) ...['--plm-json', plmTmp.path],
                 if (outDir != null) ...['--out-dir', outDir],
                 '--out',
                 capOutPath,
               ];
             },
             onSuccess: (r, log) {
+              final stem = recordingStem(r.source);
               final capOut = pipelineOutputFromLog(log, 'CAP') ??
-                  '${outDir ?? File(r.source).parent.path}${Platform.pathSeparator}'
-                  '${_basename(r.source).replaceAll(RegExp(r'\.[^.]+$'), '')}_cap.json';
+                  '${Directory.systemTemp.path}${Platform.pathSeparator}ccs_batch_cap_${stem}_$pid.json';
               final regPath = r.regional ??
                   (() {
-                    final stem = _basename(r.source).replaceAll(RegExp(r'\.[^.]+$'), '');
                     final dir = outDir ?? File(r.source).parent.path;
                     final chCsv = '$dir${Platform.pathSeparator}${stem}_analyse_channel.csv';
                     final regCsv = '$dir${Platform.pathSeparator}${stem}_analyse_regional.csv';
@@ -9969,10 +10011,10 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               final cFile = File(capOut);
               final rFile = File(regPath);
               if (cFile.existsSync()) {
-                if (rFile.existsSync()) {
-                  try {
-                    final decoded = jsonDecode(cFile.readAsStringSync());
-                    if (decoded is Map && decoded['summary'] is Map) {
+                try {
+                  final decoded = jsonDecode(cFile.readAsStringSync());
+                  if (decoded is Map) {
+                    if (rFile.existsSync() && decoded['summary'] is Map) {
                       final sum = decoded['summary'] as Map;
                       final capMap = <String, String>{};
                       for (final e in sum.entries) {
@@ -9984,11 +10026,22 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                       }
                       updateRegionalCsvWithCapMetricsSync(rFile, capMap);
                     }
-                  } catch (_) {}
-                }
-                // Remove redundant intermediate _cap.json once summary is in regional CSV
-                try {
-                  cFile.deleteSync();
+                    final input = featureInput(r);
+                    writeAnalysisSectionsSync(
+                      r.source,
+                      {AnalysisSection.cap: decoded},
+                      outputDir: outDir,
+                      absorbLegacy: true,
+                      deleteLegacyAfterVerify: true,
+                      extraLegacyFilesToDelete: [
+                        capOut,
+                        '${File(input).parent.path}${Platform.pathSeparator}${stem}_cap.json',
+                        '${File(input).parent.path}${Platform.pathSeparator}${recordingStem(input)}_cap.json',
+                        '${Directory.systemTemp.path}${Platform.pathSeparator}${stem}_${AnalysisSection.respiratory}.json',
+                        '${Directory.systemTemp.path}${Platform.pathSeparator}${stem}_${AnalysisSection.plm}.json',
+                      ],
+                    );
+                  }
                 } catch (_) {}
               }
             },
@@ -10012,19 +10065,31 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               throw PipelineSkip('convert ${_basename(input)} to EDF first');
             }
             final outDir = _pipelineOutDir();
-            final respOut = respiratoryReportPath(
-              outDir != null
-                  ? '$outDir${Platform.pathSeparator}${_basename(r.source)}'
-                  : r.source,
-            );
-            if (resume && File(respOut).existsSync()) {
-              r.respiratory = respOut;
-              throw PipelineSkip('respiratory report exists (${_basename(respOut)})', reused: true);
+            if (resume &&
+                hasAnalysisSectionSync(
+                  r.source,
+                  AnalysisSection.respiratory,
+                  outputDir: outDir,
+                )) {
+              final bundlePath = analysisBundlePath(r.source, outputDir: outDir);
+              r.respiratory = File(bundlePath).existsSync()
+                  ? bundlePath
+                  : respiratoryReportPath(
+                      outDir != null
+                          ? '$outDir${Platform.pathSeparator}${_basename(r.source)}'
+                          : r.source,
+                    );
+              throw PipelineSkip(
+                'respiratory report exists (${_basename(r.respiratory!)})',
+                reused: true,
+              );
             }
+            final tmpRespOut =
+                '${Directory.systemTemp.path}${Platform.pathSeparator}ccs_batch_resp_${recordingStem(r.source)}_$pid.json';
             return buildRespiratoryArgs(
               edfPath: input,
               scoringPath: r.scoring.isNotEmpty && File(r.scoring).existsSync() ? r.scoring : null,
-              outPath: respOut,
+              outPath: tmpRespOut,
               settings: {
                 'channels': {
                   if (pressure.isNotEmpty) 'pressure': pressure,
@@ -10038,14 +10103,16 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
           },
           onSuccess: (r, log) {
             final outDir = _pipelineOutDir();
-            final respOut = pipelineOutputFromLog(log, 'RESPIRATORY') ??
-                respiratoryReportPath(
-                  outDir != null
-                      ? '$outDir${Platform.pathSeparator}${_basename(r.source)}'
-                      : r.source,
-                );
-            if (File(respOut).existsSync()) {
-              r.respiratory = respOut;
+            final respTmpOut = pipelineOutputFromLog(log, 'RESPIRATORY') ??
+                '${Directory.systemTemp.path}${Platform.pathSeparator}ccs_batch_resp_${recordingStem(r.source)}_$pid.json';
+            final consolidated = consolidateLegacySidecarsSync(
+              r.source,
+              outputDir: outDir,
+              freshSectionFiles: {AnalysisSection.respiratory: respTmpOut},
+              deleteLegacyAfterVerify: true,
+            );
+            if (consolidated != null && File(consolidated).existsSync()) {
+              r.respiratory = consolidated;
             }
           },
         ),
@@ -10066,45 +10133,73 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               throw PipelineSkip('convert ${_basename(input)} to EDF first');
             }
             final outDir = _pipelineOutDir();
-            final plmOut = plmReportPath(
-              outDir != null
-                  ? '$outDir${Platform.pathSeparator}${_basename(r.source)}'
-                  : r.source,
-            );
-            if (resume && File(plmOut).existsSync()) {
-              r.plm = plmOut;
-              throw PipelineSkip('PLM report exists (${_basename(plmOut)})', reused: true);
+            if (resume &&
+                hasAnalysisSectionSync(
+                  r.source,
+                  AnalysisSection.plm,
+                  outputDir: outDir,
+                )) {
+              final bundlePath = analysisBundlePath(r.source, outputDir: outDir);
+              r.plm = File(bundlePath).existsSync()
+                  ? bundlePath
+                  : plmReportPath(
+                      outDir != null
+                          ? '$outDir${Platform.pathSeparator}${_basename(r.source)}'
+                          : r.source,
+                    );
+              throw PipelineSkip(
+                'PLM report exists (${_basename(r.plm!)})',
+                reused: true,
+              );
             }
-            final respOut = r.respiratory ??
-                respiratoryReportPath(
-                  outDir != null
-                      ? '$outDir${Platform.pathSeparator}${_basename(r.source)}'
-                      : r.source,
-                );
-            final haveResp = File(respOut).existsSync();
+            final haveResp = hasAnalysisSectionSync(
+              r.source,
+              AnalysisSection.respiratory,
+              outputDir: outDir,
+            );
+            final respTmp = haveResp
+                ? materializeSectionTempFileSync(
+                    r.source,
+                    AnalysisSection.respiratory,
+                    Directory.systemTemp,
+                    outputDir: outDir,
+                  )
+                : null;
+            final tmpPlmOut =
+                '${Directory.systemTemp.path}${Platform.pathSeparator}ccs_batch_plm_${recordingStem(r.source)}_$pid.json';
             return buildPlmArgs(
               edfPath: input,
               scoringPath: r.scoring.isNotEmpty && File(r.scoring).existsSync() ? r.scoring : null,
-              outPath: plmOut,
-              respiratoryJson: haveResp ? respOut : null,
+              outPath: tmpPlmOut,
+              respiratoryJson: respTmp?.path,
               settings: {
                 if (left.isNotEmpty) 'left': left,
                 if (right.isNotEmpty) 'right': right,
                 'standard': standard,
-                'useRespiratory': haveResp,
+                'useRespiratory': respTmp != null,
               },
             );
           },
           onSuccess: (r, log) {
             final outDir = _pipelineOutDir();
-            final plmOut = pipelineOutputFromLog(log, 'PLM') ??
-                plmReportPath(
-                  outDir != null
-                      ? '$outDir${Platform.pathSeparator}${_basename(r.source)}'
-                      : r.source,
-                );
-            if (File(plmOut).existsSync()) {
-              r.plm = plmOut;
+            final stem = recordingStem(r.source);
+            final plmTmpOut = pipelineOutputFromLog(log, 'PLM') ??
+                '${Directory.systemTemp.path}${Platform.pathSeparator}ccs_batch_plm_${stem}_$pid.json';
+            final respMat =
+                '${Directory.systemTemp.path}${Platform.pathSeparator}${stem}_${AnalysisSection.respiratory}.json';
+            final consolidated = consolidateLegacySidecarsSync(
+              r.source,
+              outputDir: outDir,
+              freshSectionFiles: {AnalysisSection.plm: plmTmpOut},
+              deleteLegacyAfterVerify: true,
+            );
+            if (File(respMat).existsSync()) {
+              try {
+                File(respMat).deleteSync();
+              } catch (_) {}
+            }
+            if (consolidated != null && File(consolidated).existsSync()) {
+              r.plm = consolidated;
             }
           },
         ),
@@ -10293,16 +10388,22 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
     for (final r in recs) {
       final path = r.source;
       final outDir = _pipelineOutDir();
-      final baseDir = outDir ?? File(path).parent.path;
-      final stem = _basename(path).replaceAll(RegExp(r'\.[^.]+$'), '');
-      final respPath = r.respiratory ?? '$baseDir${Platform.pathSeparator}${stem}_respiratory.json';
-      final plmPath = r.plm ?? '$baseDir${Platform.pathSeparator}${stem}_plm.json';
-      final capPath = '$baseDir${Platform.pathSeparator}${stem}_cap.json';
-
       final reports = <String, Map<String, dynamic>?>{
-        'respiratory': await loadPsgReport(respPath),
-        'plm': await loadPsgReport(plmPath),
-        'cap': await loadPsgReport(capPath),
+        'respiratory': await loadAnalysisSectionMap(
+          path,
+          AnalysisSection.respiratory,
+          outputDir: outDir,
+        ),
+        'plm': await loadAnalysisSectionMap(
+          path,
+          AnalysisSection.plm,
+          outputDir: outDir,
+        ),
+        'cap': await loadAnalysisSectionMap(
+          path,
+          AnalysisSection.cap,
+          outputDir: outDir,
+        ),
       };
 
       final hasAny = reports.values.any((m) => m != null && m.isNotEmpty);
@@ -16673,6 +16774,15 @@ class _BatchPdfProgressDialogState extends State<_BatchPdfProgressDialog> {
     List<String> searchDirs,
     String suffix,
   ) async {
+    final section = sectionForLegacyFilePath('rec$suffix');
+    if (section != null) {
+      final fromBundle = await loadAnalysisSectionMap(
+        edfPath,
+        section,
+        extraDirs: searchDirs,
+      );
+      if (fromBundle != null) return fromBundle;
+    }
     final sep = Platform.pathSeparator;
     final name = _basename(edfPath);
     final dot = name.lastIndexOf('.');
@@ -19483,8 +19593,10 @@ class _BatchPsgDialogState extends State<_BatchPsgDialog> {
 
       var failed = false;
       Directory? tempDir;
+      Directory? outTmpDir;
       final reports = <String, Map<String, dynamic>?>{};
       try {
+        outTmpDir = await Directory.systemTemp.createTemp('ccs_psg_out_');
         var edf = path;
         if (!analyseNidraReadsNatively(path)) {
           log('Converting to a temporary EDF…');
@@ -19515,10 +19627,20 @@ class _BatchPsgDialogState extends State<_BatchPsgDialog> {
             effectiveScoring = tmpJson;
           }
         }
-        final respOut = respiratoryReportPath(path);
-        final plmOut = plmReportPath(path);
-        final capOut = capReportPath(path);
-        Future<bool> step(String name, List<String> args, String out) async {
+        final stem = recordingStem(path);
+        final respOut =
+            '${outTmpDir.path}${Platform.pathSeparator}${stem}_respiratory.json';
+        final plmOut =
+            '${outTmpDir.path}${Platform.pathSeparator}${stem}_plm.json';
+        final capOut =
+            '${outTmpDir.path}${Platform.pathSeparator}${stem}_cap.json';
+        Future<bool> step(
+          String name,
+          String section,
+          List<String> args,
+          String out, {
+          List<String> extraDelete = const [],
+        }) async {
           if (_cancelled) return false;
           log('> $name');
           final code = await EegBackend().runCommandStreamAsync(executable: exe, arguments: args, onLine: log);
@@ -19526,62 +19648,111 @@ class _BatchPsgDialogState extends State<_BatchPsgDialog> {
             log('$name failed (exit $code)');
             return false;
           }
-          reports[name] = await loadPsgReport(out);
+          final decoded = await loadPsgReport(out);
+          reports[name] = decoded;
+          if (decoded != null) {
+            await writeAnalysisSections(
+              path,
+              {section: decoded},
+              absorbLegacy: true,
+              deleteLegacyAfterVerify: true,
+              extraLegacyFilesToDelete: extraDelete,
+            );
+          }
           return true;
         }
 
         if (cfg.respiratory) {
-          final ok = await step('respiratory', buildRespiratoryArgs(
-            edfPath: edf,
-            scoringPath: effectiveScoring,
-            outPath: respOut,
-            settings: {
-              'channels': {
-                if (cfg.pressure != null) 'pressure': cfg.pressure,
-                if (cfg.thermal != null) 'thermal': cfg.thermal,
-                if (cfg.spo2 != null) 'spo2': cfg.spo2,
+          final ok = await step(
+            'respiratory',
+            AnalysisSection.respiratory,
+            buildRespiratoryArgs(
+              edfPath: edf,
+              scoringPath: effectiveScoring,
+              outPath: respOut,
+              settings: {
+                'channels': {
+                  if (cfg.pressure != null) 'pressure': cfg.pressure,
+                  if (cfg.thermal != null) 'thermal': cfg.thermal,
+                  if (cfg.spo2 != null) 'spo2': cfg.spo2,
+                },
+                'hypopneaRule': cfg.hypopneaRule,
+                'arousalMode': 'prefer-manual',
               },
-              'hypopneaRule': cfg.hypopneaRule,
-              'arousalMode': 'prefer-manual',
-            },
-          ), respOut);
+            ),
+            respOut,
+          );
           failed |= !ok;
         }
-        final haveResp = File(respOut).existsSync();
+        final respForCoupling = File(respOut).existsSync()
+            ? respOut
+            : materializeSectionTempFileSync(
+                path,
+                AnalysisSection.respiratory,
+                outTmpDir,
+              )?.path;
+        final haveResp = respForCoupling != null && File(respForCoupling).existsSync();
         if (cfg.plm) {
-          final ok = await step('plm', buildPlmArgs(
-            edfPath: edf,
-            scoringPath: effectiveScoring,
-            outPath: plmOut,
-            respiratoryJson: haveResp ? respOut : null,
-            settings: {
-              if (cfg.leftLeg != null) 'left': cfg.leftLeg,
-              if (cfg.rightLeg != null) 'right': cfg.rightLeg,
-              'standard': cfg.plmStandard,
-              'useRespiratory': haveResp,
-            },
-          ), plmOut);
+          final ok = await step(
+            'plm',
+            AnalysisSection.plm,
+            buildPlmArgs(
+              edfPath: edf,
+              scoringPath: effectiveScoring,
+              outPath: plmOut,
+              respiratoryJson: haveResp ? respForCoupling : null,
+              settings: {
+                if (cfg.leftLeg != null) 'left': cfg.leftLeg,
+                if (cfg.rightLeg != null) 'right': cfg.rightLeg,
+                'standard': cfg.plmStandard,
+                'useRespiratory': haveResp,
+              },
+            ),
+            plmOut,
+          );
           failed |= !ok;
         }
+        final plmForCoupling = File(plmOut).existsSync()
+            ? plmOut
+            : materializeSectionTempFileSync(
+                path,
+                AnalysisSection.plm,
+                outTmpDir,
+              )?.path;
+        final havePlm = plmForCoupling != null && File(plmForCoupling).existsSync();
         if (cfg.cap && effectiveScoring != null) {
-          final ok = await step('cap', buildCapArgs(
-            edfPath: edf,
-            scoringPath: effectiveScoring,
-            outPath: capOut,
-            respiratoryJson: haveResp ? respOut : null,
-            plmJson: File(plmOut).existsSync() ? plmOut : null,
-            settings: {
-              if (cfg.capEeg != null) 'eeg': cfg.capEeg,
-              'sensitivity': cfg.capSensitivity,
-              'source': 'prefer-manual',
-            },
-          ), capOut);
+          final ok = await step(
+            'cap',
+            AnalysisSection.cap,
+            buildCapArgs(
+              edfPath: edf,
+              scoringPath: effectiveScoring,
+              outPath: capOut,
+              respiratoryJson: haveResp ? respForCoupling : null,
+              plmJson: havePlm ? plmForCoupling : null,
+              settings: {
+                if (cfg.capEeg != null) 'eeg': cfg.capEeg,
+                'sensitivity': cfg.capSensitivity,
+                'source': 'prefer-manual',
+              },
+            ),
+            capOut,
+            extraDelete: [
+              '${File(edf).parent.path}${Platform.pathSeparator}${recordingStem(edf)}_cap.json',
+              '${File(path).parent.path}${Platform.pathSeparator}${stem}_cap.json',
+            ],
+          );
           failed |= !ok;
         }
       } catch (e) {
         log('Exception: $e');
         failed = true;
       } finally {
+        if (outTmpDir != null) {
+          try {
+            await outTmpDir.delete(recursive: true);
+          } catch (_) {}
+        }
         if (tempDir != null) {
           try {
             await tempDir.delete(recursive: true);
