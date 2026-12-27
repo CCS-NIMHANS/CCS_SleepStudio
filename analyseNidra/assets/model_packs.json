@@ -16,54 +16,74 @@
       "citation": "Hanna J, Flöel A (2023). An accessible and versatile deep learning-based sleep stage classifier. Frontiers in Neuroinformatics 17:1086634",
       "terms": "GSSC is a separate program, not part of CCS Sleep Studio. The program, its source code (https://github.com/CCS-NIMHANS/CCS_SleepStudio_GSSC) and the trained networks are licensed under the GNU Affero General Public License v3. You may use it for any purpose; if you redistribute it, or offer a modified version over a network, you must provide its source code under the same licence.",
       "commercial_use": true,
+      "experimental": false,
+      "base_url": "https://github.com/CCS-NIMHANS/CCS_SleepStudio_GSSC/releases/download/v0.1.0/",
+      "availability": "hosted",
       "files": [
         {
           "path": "gssc/gssc_both_dynshape.onnx",
           "sha256": "871047d9a2132c24424e54a1d01abe44e5087a3db15c7aaf7d53f95a9c52395b",
-          "bytes": 34808274
+          "bytes": 34808274,
+          "url": null,
+          "asset": null,
+          "platform": null,
+          "executable": false
         },
         {
           "path": "gssc/gssc_eeg_dynshape.onnx",
           "sha256": "370f5c164cb7e20f337fdeecae2a9da10e3002a673070f24bb502be2f6d124df",
-          "bytes": 20289001
+          "bytes": 20289001,
+          "url": null,
+          "asset": null,
+          "platform": null,
+          "executable": false
         },
         {
           "path": "gssc/gssc_eog_dynshape.onnx",
           "sha256": "04062e5653f13d3c8ac1644f018c8f8f737b56a19d3e3ac2eb6e0cbfd956fdd7",
-          "bytes": 6110344
+          "bytes": 6110344,
+          "url": null,
+          "asset": null,
+          "platform": null,
+          "executable": false
         },
         {
           "path": "gssc/gssc_gru.onnx",
           "sha256": "760c7158998bafa24243074c7b17117d780a777d7dc8820864734153a2b82309",
-          "bytes": 23676704
+          "bytes": 23676704,
+          "url": null,
+          "asset": null,
+          "platform": null,
+          "executable": false
         },
         {
           "path": "gssc/ccs-gssc",
+          "sha256": "584c83d28982543d6fa93a60e189d5e13feb68a222524fbf57e44ffd39bb5282",
+          "bytes": 30950912,
+          "url": null,
           "asset": "ccs-gssc-macos-universal",
           "platform": "macos",
-          "executable": true,
-          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "bytes": 0
+          "executable": true
         },
         {
           "path": "gssc/ccs-gssc.exe",
+          "sha256": "a361859319d9781025bfefbf315a9c7c98248258e93fe57fc750bde358ff42d7",
+          "bytes": 17844224,
+          "url": null,
           "asset": "ccs-gssc-windows-x64.exe",
           "platform": "windows",
-          "executable": true,
-          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "bytes": 0
+          "executable": true
         },
         {
           "path": "gssc/ccs-gssc",
+          "sha256": "7779ac5c53881218965a9a6e2b79172e6b47df4f36abc16581625ccc6c70214a",
+          "bytes": 18106640,
+          "url": null,
           "asset": "ccs-gssc-linux-x64",
           "platform": "linux",
-          "executable": true,
-          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "bytes": 0
+          "executable": true
         }
-      ],
-      "availability": "pending_release",
-      "base_url": "https://github.com/CCS-NIMHANS/CCS_SleepStudio_GSSC/releases/download/v0.1.0/"
+      ]
     }
   ]
 }
