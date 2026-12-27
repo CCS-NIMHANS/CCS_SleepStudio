@@ -1,0 +1,252 @@
+use std::ffi::CStr;
+use std::f32::consts::PI;
+use std::os::raw::c_char;
+#[cfg(test)]
+use std::path::Path;
+use std::ptr;
+
+pub mod edf;
+pub mod nk;
+pub mod embla;
+pub mod esedb;
+pub mod vhdr;
+pub mod spectra;
+
+#[repr(C)]
+pub struct SleepEegPoint {
+    pub x: f32,
+    pub y: f32,
+    pub channel: i32,
+}
+
+#[repr(C)]
+pub struct SleepEegViewport {
+    pub sample_rate_hz: f32,
+    pub epoch_seconds: i32,
+    pub channel_count: i32,
+    pub point_count: i32,
+    pub points: *mut SleepEegPoint,
+}
+
+#[no_mangle]
+pub extern "C" fn sleep_eeg_load_viewport(path: *const c_char) -> *mut SleepEegViewport {
+    if path.is_null() {
+        return ptr::null_mut();
+    }
+    // Recordings are opened through `sleep_eeg_load_edf` and its siblings; this
+    // entry point only serves the start-up picture.
+    Box::into_raw(Box::new(demo_viewport()))
+}
+
+#[no_mangle]
+pub extern "C" fn sleep_eeg_free_viewport(viewport: *mut SleepEegViewport) {
+    if viewport.is_null() {
+        return;
+    }
+
+    unsafe {
+        let viewport = Box::from_raw(viewport);
+        if !viewport.points.is_null() && viewport.point_count > 0 {
+            let _ = Vec::from_raw_parts(
+                viewport.points,
+                viewport.point_count as usize,
+                viewport.point_count as usize,
+            );
+        }
+    }
+}
+
+fn demo_viewport() -> SleepEegViewport {
+    let channel_count = 5;
+    let samples_per_channel = 1800;
+    let mut points = Vec::with_capacity(channel_count * samples_per_channel);
+
+    for channel in 0..channel_count {
+        let baseline = (channel as f32 + 0.5) / channel_count as f32;
+        let frequency = 2.0 + channel as f32 * 0.8;
+        for sample in 0..samples_per_channel {
+            let t = sample as f32 / (samples_per_channel - 1) as f32;
+            let slow_wave = (t * PI * 2.0 * frequency).sin();
+            let spindle = (t * PI * 2.0 * 13.5).sin() * 0.18;
+            let drift = (t * PI * 2.0 * 0.18 + channel as f32).sin() * 0.08;
+            points.push(SleepEegPoint {
+                x: t,
+                y: baseline + (slow_wave * 0.10 + spindle + drift) / channel_count as f32,
+                channel: channel as i32,
+            });
+        }
+    }
+
+    let point_count = points.len() as i32;
+    let points = points.leak().as_mut_ptr();
+
+    SleepEegViewport {
+        sample_rate_hz: 256.0,
+        epoch_seconds: 30,
+        channel_count: channel_count as i32,
+        point_count,
+        points,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn sleep_eeg_run_command_stream(
+    executable: *const c_char,
+    arguments_json: *const c_char,
+    callback: Option<extern "C" fn(*const c_char)>,
+) -> i32 {
+    if executable.is_null() || arguments_json.is_null() {
+        return -1;
+    }
+
+    let executable_cstr = unsafe { CStr::from_ptr(executable) };
+    let Ok(executable_str) = executable_cstr.to_str() else {
+        return -2;
+    };
+
+    let args_cstr = unsafe { CStr::from_ptr(arguments_json) };
+    let Ok(args_str) = args_cstr.to_str() else {
+        return -3;
+    };
+
+    let args: Vec<String> = match serde_json::from_str(args_str) {
+        Ok(a) => a,
+        Err(_) => return -4,
+    };
+
+    // Spawn process
+    let mut child = match std::process::Command::new(executable_str)
+        .args(&args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            let err_msg = format!("Failed to spawn process: {}\n", e);
+            if let Some(cb) = callback {
+                if let Ok(c_msg) = std::ffi::CString::new(err_msg) {
+                    cb(c_msg.as_ptr());
+                }
+            }
+            return -5;
+        }
+    };
+
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::thread;
+
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+
+    // Spawn threads to read stdout and stderr
+    let callback_stdout = callback;
+    let stdout_handle = thread::spawn(move || {
+        let reader = BufReader::new(stdout);
+        for line in reader.lines() {
+            if let Ok(l) = line {
+                if let Some(cb) = callback_stdout {
+                    if let Ok(c_line) = std::ffi::CString::new(l) {
+                        cb(c_line.as_ptr());
+                    }
+                }
+            }
+        }
+    });
+
+    let callback_stderr = callback;
+    let stderr_handle = thread::spawn(move || {
+        let reader = BufReader::new(stderr);
+        for line in reader.lines() {
+            if let Ok(l) = line {
+                if let Some(cb) = callback_stderr {
+                    if let Ok(c_line) = std::ffi::CString::new(l) {
+                        cb(c_line.as_ptr());
+                    }
+                }
+            }
+        }
+    });
+
+    // Wait for readers to finish
+    let _ = stdout_handle.join();
+    let _ = stderr_handle.join();
+
+    // Wait for child to exit
+    match child.wait() {
+        Ok(status) => status.code().unwrap_or(0),
+        Err(_) => -6,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn demo_viewport_has_channel_major_points() {
+        let viewport = demo_viewport();
+        assert_eq!(viewport.channel_count, 5);
+        assert_eq!(viewport.point_count, 9000);
+        assert!(!viewport.points.is_null());
+
+        unsafe {
+            let points = Vec::from_raw_parts(
+                viewport.points,
+                viewport.point_count as usize,
+                viewport.point_count as usize,
+            );
+            assert_eq!(points[0].channel, 0);
+            assert_eq!(points[1800].channel, 1);
+        }
+    }
+
+    #[test]
+    fn test_nk_loader() {
+        if let Ok(nk_dir) = std::env::var("CCS_TEST_DATA_NK") {
+            let path = Path::new(&nk_dir);
+            if path.exists() {
+                let res = nk::load_nihon_kohden_impl(path);
+                println!("NK Load Result: {:?}", res.is_ok());
+                assert!(res.is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn test_embla_loader() {
+        if let Ok(embla_file) = std::env::var("CCS_TEST_DATA_EMBLA") {
+            let path = Path::new(&embla_file);
+            if path.exists() {
+                let res = embla::load_embla_dir_or_file_impl(path);
+                println!("EMBLA Load Result: {:?}", res.is_ok());
+                if let Ok(ref edf) = res {
+                    println!("EMBLA Signal count: {}, duration: {} s ({:.2} hours)", edf.signal_count, edf.duration_seconds, edf.duration_seconds / 3600.0);
+                    assert!(edf.duration_seconds > 20000.0, "EMBLA duration should be > 5.5 hours (full recording)");
+                } else if let Err(ref e) = res {
+                    println!("EMBLA Load Error: {}", e);
+                }
+                assert!(res.is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn test_esedb_loader() {
+        if let Ok(esedb_file) = std::env::var("CCS_TEST_DATA_ESEDB") {
+            let path = Path::new(&esedb_file);
+            if path.exists() {
+                let res = esedb::parse_esedb_file(path);
+                println!("ESEDB Load Result: {:?}", res.is_ok());
+                if let Ok(ref records) = res {
+                    println!("ESEDB records count: {}", records.len());
+                    assert!(records.len() > 100, "ESEDB should have > 100 stage records");
+                } else if let Err(ref e) = res {
+                    println!("ESEDB Load Error: {}", e);
+                }
+                assert!(res.is_ok());
+            }
+        }
+    }
+}
