@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 
 import 'models.dart';
 import 'psg_report_data.dart';
-import 'timeline_painter.dart';
+import 'plot_helpers.dart';
 
 /// One row of the timeline.
 class TimelineRow {
@@ -345,7 +345,7 @@ class OvernightTimelinePainter extends CustomPainter {
       final top = y + k * _stageRowH;
       _text(canvas, st == SleepStage.wake ? 'W' : st.label, Offset(leftPad - 8, top + _stageRowH / 2));
       canvas.drawLine(Offset(leftPad, top + _stageRowH), Offset(leftPad + w, top + _stageRowH), grid);
-      final paint = Paint()..color = hypnogramStageColor(st);
+      final paint = Paint()..color = stageColor(st);
       var i = 0;
       while (i < stages.length) {
         if (stages[i] != st) {

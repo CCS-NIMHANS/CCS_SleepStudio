@@ -6,12 +6,14 @@ use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use super::gssc::{score_gssc_recording, GsscModel};
-use super::model::StagingModel;
-use super::physioex::{score_physioex_channel, PhysioExModel};
+#[cfg(feature = "research-models")]
+use super::{
+    model::StagingModel,
+    physioex::{score_physioex_channel, PhysioExModel},
+    usleep::{score_usleep_recording, USleepModel},
+    windowing::{build_sequence_window, prepare_staging_epochs},
+};
 use super::sleepgpt::{run_sleepgpt_correction, SleepGptModel};
-use super::usleep::{score_usleep_recording, USleepModel};
-use super::windowing::{build_sequence_window, prepare_staging_epochs};
 use super::yasa::{extract_yasa_features, YasaClassifier};
 use crate::edf::read_selected;
 
@@ -40,40 +42,52 @@ pub struct SleepStagingResult {
     pub duration_seconds: f64,
 }
 
-/// Canonical algorithm keys understood by the native staging engine.
-pub const SUPPORTED_ALGORITHMS: [&str; 10] = [
-    "tinysleepnet",
-    "yasa",
-    "usleep",
-    "luna",
-    "gssc",
-    "seqsleepnet",
-    "sleeptransformer",
-    "dreamento",
-    "sleepeegpy",
-    "sleepgpt",
-];
+/// Largest SleepGPT weight accepted. The published fusion rule applies a
+/// softmax to the stager's *probabilities*, which bounds their log-evidence; at
+/// weights of 0.3 and above the language model dominates and the hypnogram
+/// collapses to a single stage.
+pub const MAX_SLEEPGPT_ALPHA: f64 = 0.2;
+
+fn check_sleepgpt_alpha(alpha: f64) -> Result<f64> {
+    if !(0.0..=MAX_SLEEPGPT_ALPHA).contains(&alpha) {
+        bail!(
+            "SleepGPT weight (alpha) must be between 0 and {MAX_SLEEPGPT_ALPHA}; got {alpha}. \
+             Larger values collapse the hypnogram to a single stage."
+        );
+    }
+    Ok(alpha)
+}
+
+/// Algorithms available in released builds. `gssc` runs through a separately
+/// installed AGPL-3.0 add-on program (see [`super::addon`]).
+pub const SUPPORTED_ALGORITHMS: [&str; 2] = ["yasa", "gssc"];
+
+/// Models whose weights we have no permission to redistribute. They are absent
+/// from released builds.
+pub const WITHHELD_ALGORITHMS: [&str; 5] = ["tinysleepnet", "seqsleepnet", "sleeptransformer", "usleep", "luna"];
 
 /// Maps UI / legacy algorithm names onto a canonical key.
 pub fn canonical_algorithm(name: &str) -> Result<String> {
     let lower = name.trim().to_lowercase().replace(['-', ' '], "_");
     let lower = lower.trim_end_matches("_sleepgpt").to_string();
     let key = match lower.as_str() {
-        "" | "tinysleepnet" | "tinysleepnet_rust" | "tinysleepnet_physioex" | "deepsleepnet_tinysleepnet"
-        | "psg" | "psg_model" | "wearable" | "wearable_model" => "tinysleepnet",
-        "yasa" | "yasa_lightgbm" => "yasa",
-        "dreamento" => "dreamento",
-        "sleepeegpy" | "sleep_eeg_py" => "sleepeegpy",
+        // Dreamento and SleepEEGpy call YASA for staging; accepted as aliases.
+        "" | "yasa" | "yasa_lightgbm" | "dreamento" | "sleepeegpy" | "sleep_eeg_py" => "yasa",
+        "gssc" | "greifswald" => "gssc",
+        "tinysleepnet" | "tinysleepnet_rust" | "tinysleepnet_physioex" => "tinysleepnet",
         "usleep" | "u_sleep" => "usleep",
         "luna" | "pops" | "luna_pops" => "luna",
-        "gssc" | "greifswald" => "gssc",
         "seqsleepnet" => "seqsleepnet",
-        "sleeptransformer" | "sleeptansformer" | "transformer" => "sleeptransformer",
-        other => bail!(
-            "Unsupported staging algorithm '{other}'. Supported: tinysleepnet, yasa, usleep, luna, gssc, \
-             seqsleepnet, sleeptransformer, dreamento, sleepeegpy"
-        ),
+        "sleeptransformer" | "sleeptansformer" => "sleeptransformer",
+        other => bail!("Unsupported staging algorithm '{other}'. Supported: yasa, gssc"),
     };
+    let research = cfg!(feature = "research-models") && key != "luna";
+    if WITHHELD_ALGORITHMS.contains(&key) && !research {
+        bail!(
+            "'{key}' is not part of this release: its licence or missing permission does not allow us to distribute it. \
+             Available: yasa, gssc (separate add-on)."
+        );
+    }
     Ok(key.to_string())
 }
 
@@ -328,7 +342,7 @@ fn score_montage(
     progress: &(dyn Fn(f64, &str) + Sync),
 ) -> Result<Vec<[f64; 5]>> {
     match algo {
-        "yasa" | "dreamento" | "sleepeegpy" => {
+        "yasa" => {
             let model_name = match (eog.is_some(), emg.is_some()) {
                 (true, true) => "clf_eeg+eog+emg_lgb_0.5.0",
                 (true, false) => "clf_eeg+eog_lgb_0.5.0",
@@ -343,6 +357,7 @@ fn score_montage(
             use rayon::prelude::*;
             Ok(feats.par_iter().map(|row| clf.predict_standard_5class(row)).collect())
         }
+        #[cfg(feature = "research-models")]
         "usleep" => {
             progress(0.0, "Loading U-Sleep model");
             let model = USleepModel::load_from_path(&USleepModel::resolve_model(None)?)?;
@@ -351,31 +366,15 @@ fn score_montage(
             let e = eog.map(|e| staging_prefilter(e, eeg.sfreq));
             score_usleep_recording(&x, e.as_deref(), eeg.sfreq, &model)
         }
+        #[cfg(feature = "research-models")]
         "seqsleepnet" | "sleeptransformer" => {
             progress(0.0, &format!("Loading {algo} model"));
             let model = PhysioExModel::load_from_path(&PhysioExModel::resolve_model(algo)?, algo)?;
             progress(0.2, &format!("Running {algo}"));
             score_physioex_channel(&staging_prefilter(&eeg.signal, eeg.sfreq), eeg.sfreq, &model)
         }
-        "gssc" => {
-            progress(0.0, "Locating GSSC models");
-            let model = GsscModel::resolve_models()?;
-            progress(0.2, "Running GSSC");
-            score_gssc_recording(&eeg.signal, eog, eeg.sfreq, &model)
-        }
-        #[cfg(feature = "pops")]
-        "luna" => {
-            progress(0.0, "Loading Luna POPS model");
-            let model = super::pops::PopsModel::load_default()?;
-            progress(0.2, "Computing POPS features");
-            super::pops::score_pops_channel(&eeg.signal, eeg.sfreq, &model)
-        }
-        #[cfg(not(feature = "pops"))]
-        "luna" => anyhow::bail!(
-            "Luna POPS is a GPL-3.0 component that is not included in this build. \
-             Use the Full (GPL-3.0) edition, or rebuild with `--features pops`. See docs/LICENSING.md."
-        ),
-        _ => {
+        #[cfg(feature = "research-models")]
+        "tinysleepnet" => {
             progress(0.0, "Loading TinySleepNet model");
             let model = StagingModel::load_from_path(&StagingModel::resolve_model(None)?)?;
             let epochs = prepare_staging_epochs(&staging_prefilter(&eeg.signal, eeg.sfreq), eeg.sfreq);
@@ -396,21 +395,123 @@ fn score_montage(
                 })
                 .collect()
         }
+        other => bail!("'{other}' cannot be run by this build"),
     }
 }
 
 fn algorithm_label(algo: &str) -> &'static str {
     match algo {
         "yasa" => "YASA",
-        "dreamento" => "Dreamento (YASA)",
-        "sleepeegpy" => "SleepEEGpy (YASA)",
         "usleep" => "U-Sleep",
         "seqsleepnet" => "SeqSleepNet",
         "sleeptransformer" => "SleepTransformer",
         "gssc" => "GSSC",
-        "luna" => "Luna POPS",
         _ => "TinySleepNet",
     }
+}
+
+/// Where the hypnogram is written.
+///
+/// Never the bare `<stem>_scoring.json`: that is the manual scoring file the
+/// viewer auto-saves, so autoscoring would silently overwrite it.
+fn output_path(edf_path: &Path, opts: &StageOptions, postfix: &str) -> PathBuf {
+    let stem = edf_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "recording".into());
+    let file_name = format!("{stem}_{postfix}_scoring.json");
+    match (&opts.out_json, &opts.out_dir) {
+        (Some(p), _) => p.clone(),
+        (None, Some(dir)) => {
+            std::fs::create_dir_all(dir).ok();
+            dir.join(&file_name)
+        }
+        (None, None) => edf_path.with_file_name(&file_name),
+    }
+}
+
+/// Checks that an EEG derivation has a plausible amplitude. YASA uses absolute
+/// power, so a file without a valid microvolt calibration is staged badly
+/// without any other sign of trouble. Returns a message when the median 30-s
+/// standard deviation (0.3-35 Hz) is outside 2-300 uV.
+pub fn amplitude_warning(name: &str, signal: &[f64], sfreq: f64) -> Option<String> {
+    let win = (30.0 * sfreq).round() as usize;
+    if win == 0 || signal.len() < win {
+        return None;
+    }
+    let x = staging_prefilter(signal, sfreq);
+    let mut sds: Vec<f64> = x
+        .chunks_exact(win)
+        .map(|c| {
+            let m = c.iter().sum::<f64>() / win as f64;
+            (c.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / win as f64).sqrt()
+        })
+        .filter(|v| v.is_finite())
+        .collect();
+    if sds.is_empty() {
+        return None;
+    }
+    sds.sort_by(|a, b| a.total_cmp(b));
+    let med = sds[sds.len() / 2];
+    (!(2.0..=300.0).contains(&med)).then(|| {
+        format!(
+            "{name}: EEG amplitude looks uncalibrated (median 30-s SD {med:.3} uV; 2-300 uV expected). \
+             Check the physical range and unit in the EDF header; staging results may be unreliable."
+        )
+    })
+}
+
+/// Runs a separately licensed add-on program, then applies the optional
+/// SleepGPT step to the file it wrote.
+fn score_with_addon(
+    edf_path: &Path,
+    algo: &str,
+    opts: &StageOptions,
+    use_sleepgpt: bool,
+    alpha: f64,
+    start_time: Instant,
+) -> Result<SleepStagingResult> {
+    let postfix = if use_sleepgpt { format!("{algo}_sleepgpt") } else { algo.to_string() };
+    let target_out = output_path(edf_path, opts, &postfix);
+    super::addon::run_addon(
+        algo,
+        edf_path,
+        &[
+            ("--eeg", opts.eeg.join(",")),
+            ("--ref", opts.refs.join(",")),
+            ("--eog", opts.eog.join(",")),
+        ],
+        &target_out,
+    )?;
+    if use_sleepgpt {
+        apply_sleepgpt_to_scoring_file(&target_out, alpha, opts.sleepgpt_ngram.unwrap_or(30), Some(&target_out))?;
+    }
+    let root: serde_json::Value = serde_json::from_reader(BufReader::new(File::open(&target_out)?))
+        .context("reading the add-on's hypnogram")?;
+    let stages: Vec<String> = root
+        .get(0)
+        .and_then(|v| v.as_array())
+        .context("the add-on wrote an unexpected file")?
+        .iter()
+        .filter_map(|e| e.get("stage").and_then(|s| s.as_str()).map(str::to_string))
+        .collect();
+    println!("OUTPUT_SCORING {}", target_out.display());
+    Ok(SleepStagingResult {
+        total_epochs: stages.len(),
+        output_path: target_out,
+        stages,
+        duration_seconds: start_time.elapsed().as_secs_f64(),
+    })
+}
+
+/// A stager supplied by another program that links this library (used by the
+/// separately distributed add-ons). It receives the EEG derivation, the EOG
+/// resampled to the same rate, and the sampling rate, and returns per-epoch
+/// probabilities in [W, N1, N2, N3, R] order.
+pub struct ExternalStager<'a> {
+    pub key: &'a str,
+    pub label: &'a str,
+    pub run: &'a dyn Fn(&[f64], Option<&[f64]>, f64) -> Result<Vec<[f64; 5]>>,
 }
 
 /// Automatically scores a recording with any native algorithm. Every selected
@@ -418,11 +519,27 @@ fn algorithm_label(algo: &str) -> &'static str {
 /// mastoid when references are given) and the per-montage probabilities are
 /// averaged into a consensus, matching the retired Python backend.
 pub fn score_recording(edf_path: &Path, opts: &StageOptions) -> Result<SleepStagingResult> {
+    score_recording_with(edf_path, opts, None)
+}
+
+/// [`score_recording`] with an optional stager supplied by the caller.
+pub fn score_recording_with(
+    edf_path: &Path,
+    opts: &StageOptions,
+    external: Option<&ExternalStager>,
+) -> Result<SleepStagingResult> {
     let start_time = Instant::now();
-    let algo = canonical_algorithm(&opts.algorithm)?;
+    let algo = match external {
+        Some(e) => e.key.to_string(),
+        None => canonical_algorithm(&opts.algorithm)?,
+    };
     let seq_corr = opts.sequence_correction.trim().to_lowercase();
     let use_sleepgpt = seq_corr == "sleepgpt" || opts.algorithm.to_lowercase().ends_with("_sleepgpt");
-    let label = algorithm_label(&algo);
+    let alpha = check_sleepgpt_alpha(opts.sleepgpt_alpha.unwrap_or(0.1))?;
+    let label = external.map(|e| e.label).unwrap_or_else(|| algorithm_label(&algo));
+    if external.is_none() && algo == "gssc" {
+        return score_with_addon(edf_path, &algo, opts, use_sleepgpt, alpha, start_time);
+    }
     println!("Native {label} engine launched ({}).", edf_path.display());
 
     let labels = recording_labels(edf_path);
@@ -459,12 +576,19 @@ pub fn score_recording(edf_path: &Path, opts: &StageOptions) -> Result<SleepStag
         );
     }
 
-    let needs_eog = matches!(algo.as_str(), "yasa" | "dreamento" | "sleepeegpy" | "usleep" | "gssc");
+    for m in &montages {
+        if let Some(w) = amplitude_warning(&m.name, &m.signal, m.sfreq) {
+            eprintln!("WARNING: {w}");
+            println!("WARNING {w}");
+        }
+    }
+
+    let needs_eog = external.is_some() || matches!(algo.as_str(), "yasa" | "usleep");
     let eog = if needs_eog { load_eog(edf_path, &opts.eog, &labels) } else { None };
     if let Some(e) = &eog {
         println!("  Using EOG {} @ {} Hz", e.name, e.sfreq);
     }
-    let emg = if matches!(algo.as_str(), "yasa" | "dreamento" | "sleepeegpy") {
+    let emg = if algo == "yasa" {
         load_emg(edf_path, &opts.emg)
     } else {
         None
@@ -503,7 +627,14 @@ pub fn score_recording(edf_path: &Path, opts: &StageOptions) -> Result<SleepStag
             };
             resample_to(filtered, e.sfreq, montage.sfreq)
         });
-        match score_montage(&algo, montage, eog_sig.as_deref(), emg_sig.as_deref(), &progress) {
+        let scored = match external {
+            Some(e) => {
+                progress(0.1, "Scoring");
+                (e.run)(&montage.signal, eog_sig.as_deref(), montage.sfreq)
+            }
+            None => score_montage(&algo, montage, eog_sig.as_deref(), emg_sig.as_deref(), &progress),
+        };
+        match scored {
             Ok(p) if !p.is_empty() => per_montage.push((montage.name.clone(), p)),
             Ok(_) => println!("  {label} returned no epochs for {}", montage.name),
             Err(err) => {
@@ -561,10 +692,10 @@ pub fn score_recording(edf_path: &Path, opts: &StageOptions) -> Result<SleepStag
             Ok(p) => Some(p),
             Err(_) => {
                 eprintln!(
-                    "WARNING: SleepGPT model pack is not installed; sequence correction skipped. \
-                     Install it with `analyse-nidra --install-model-pack sleepgpt --accept-license`."
+                    "WARNING: SleepGPT weights were not found in this installation; sequence correction skipped. \
+                     Reinstall CCS Sleep Studio to restore them."
                 );
-                println!("WARNING SleepGPT model pack not installed; sequence correction skipped.");
+                println!("WARNING SleepGPT weights not found; sequence correction skipped.");
                 None
             }
         }
@@ -577,7 +708,7 @@ pub fn score_recording(edf_path: &Path, opts: &StageOptions) -> Result<SleepStag
         let corrected = run_sleepgpt_correction(
             &gpt,
             &all_probs,
-            opts.sleepgpt_alpha.unwrap_or(0.1),
+            alpha,
             opts.sleepgpt_ngram.unwrap_or(30),
         )?;
         for (ep, &tok) in corrected.iter().enumerate().take(n_epochs) {
@@ -590,21 +721,7 @@ pub fn score_recording(edf_path: &Path, opts: &StageOptions) -> Result<SleepStag
         println!("PROGRESS 0.93 SleepGPT correction complete.");
     }
 
-    // Never write the bare `<stem>_scoring.json`: that is the manual scoring
-    // file the viewer auto-saves, so autoscoring would silently overwrite it.
-    let stem = edf_path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "recording".into());
-    let file_name = format!("{stem}_{postfix}_scoring.json");
-    let target_out = match (&opts.out_json, &opts.out_dir) {
-        (Some(p), _) => p.clone(),
-        (None, Some(dir)) => {
-            std::fs::create_dir_all(dir).ok();
-            dir.join(&file_name)
-        }
-        (None, None) => edf_path.with_file_name(&file_name),
-    };
+    let target_out = output_path(edf_path, opts, &postfix);
 
     println!("PROGRESS 0.96 Writing hypnogram to {}", target_out.display());
     let file = File::create(&target_out)
@@ -663,6 +780,7 @@ pub fn apply_sleepgpt_to_scoring_file(
     out_json_path: Option<&Path>,
 ) -> Result<PathBuf> {
     let start_time = Instant::now();
+    let alpha = check_sleepgpt_alpha(alpha)?;
     println!("PROGRESS 0.10 Reading hypnogram from {:?}", scoring_path);
     let file = File::open(scoring_path)
         .with_context(|| format!("Opening scoring file at {:?}", scoring_path))?;
@@ -749,4 +867,47 @@ pub fn apply_sleepgpt_to_scoring_file(
     println!("PROGRESS 1.00 SleepGPT correction complete in {:.2}s", start_time.elapsed().as_secs_f64());
 
     Ok(target_out.to_path_buf())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn withheld_models_are_refused_in_released_builds() {
+        for name in WITHHELD_ALGORITHMS {
+            let r = canonical_algorithm(name);
+            if cfg!(feature = "research-models") && name != "luna" {
+                assert!(r.is_ok(), "{name}");
+            } else {
+                assert!(r.unwrap_err().to_string().contains("permission"), "{name}");
+            }
+        }
+        assert_eq!(canonical_algorithm("YASA").unwrap(), "yasa");
+        assert_eq!(canonical_algorithm("dreamento").unwrap(), "yasa");
+        assert_eq!(canonical_algorithm("GSSC").unwrap(), "gssc");
+    }
+
+    #[test]
+    fn sleepgpt_weight_is_bounded() {
+        assert!(check_sleepgpt_alpha(0.1).is_ok());
+        assert!(check_sleepgpt_alpha(0.2).is_ok());
+        assert!(check_sleepgpt_alpha(0.3).is_err());
+        assert!(check_sleepgpt_alpha(-0.1).is_err());
+        assert!(check_sleepgpt_alpha(f64::NAN).is_err());
+    }
+
+    #[test]
+    fn uncalibrated_amplitude_is_reported() {
+        let fs = 100.0;
+        let eeg: Vec<f64> = (0..30_000)
+            .map(|i| 30.0 * (2.0 * std::f64::consts::PI * 2.0 * i as f64 / fs).sin())
+            .collect();
+        assert!(amplitude_warning("C4", &eeg, fs).is_none());
+        let tiny: Vec<f64> = eeg.iter().map(|v| v * 1e-3).collect();
+        assert!(amplitude_warning("C4", &tiny, fs).unwrap().contains("uncalibrated"));
+        let huge: Vec<f64> = eeg.iter().map(|v| v * 1e3).collect();
+        assert!(amplitude_warning("C4", &huge, fs).is_some());
+        assert!(amplitude_warning("C4", &vec![0.0; 30_000], fs).is_some());
+    }
 }

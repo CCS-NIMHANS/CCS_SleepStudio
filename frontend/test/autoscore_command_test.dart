@@ -75,7 +75,8 @@ void main() {
     expect(canonicalAutoscoreAlgorithm('tinysleepnet_rust'), 'tinysleepnet');
     expect(canonicalAutoscoreAlgorithm('sleeptansformer'), 'sleeptransformer');
     expect(canonicalAutoscoreAlgorithm('LUNA'), 'luna');
-    expect(canonicalAutoscoreAlgorithm('sleepeegpy'), 'sleepeegpy');
+    expect(canonicalAutoscoreAlgorithm('sleepeegpy'), 'yasa');
+    expect(canonicalAutoscoreAlgorithm(''), 'yasa');
   });
 
   test('builds native stage arguments with all channel groups', () {
@@ -94,6 +95,23 @@ void main() {
     expect(args, containsAllInOrder(['--eeg', 'C3,C4', '--ref', 'A2,A1']));
     expect(args, containsAllInOrder(['--eog', 'LOC', '--emg', 'Chin']));
     expect(args, containsAllInOrder(['--sequence-correction', 'sleepgpt']));
+  });
+
+  test('only models we may distribute are offered', () {
+    expect([for (final o in autoscoreAlgorithmOptions) o.$1], ['yasa', 'gssc']);
+    expect(kDefaultAutoscoreAlgorithm, 'yasa');
+    expect(kDefaultSequenceCorrection, 'none');
+  });
+
+  test('collects engine warnings once', () {
+    expect(
+      engineWarnings([
+        'PROGRESS 0.1 x',
+        'WARNING C4: EEG amplitude looks uncalibrated',
+        'WARNING C4: EEG amplitude looks uncalibrated',
+      ]),
+      ['C4: EEG amplitude looks uncalibrated'],
+    );
   });
 
   test('every offered algorithm is a canonical native key', () {

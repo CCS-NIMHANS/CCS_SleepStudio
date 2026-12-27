@@ -60,12 +60,12 @@ CCS Sleep Studio includes native deep learning and machine learning models that 
 +-------------------------------------------------------------+
 |               AutoscoreNidra Setup                          |
 +-------------------------------------------------------------+
-|  Model: [YASA / USleep / SleepTransformer / Consensus]     |
+|  Model: [YASA / GSSC add-on]                               |
 |  EEG Channel:  [C4-M1        v]                             |
 |  EOG Channel:  [E1-M2        v]                             |
 |  EMG Channel:  [Chin1-Chin2  v]                             |
 |                                                             |
-|  [x] Apply SleepGPT post-processing consistency rules       |
+|  [ ] Apply SleepGPT smoothing (optional)                    |
 |                                                             |
 |          [ Cancel ]            [ Start Autoscoring ]        |
 +-------------------------------------------------------------+

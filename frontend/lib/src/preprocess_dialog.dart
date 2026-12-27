@@ -43,7 +43,6 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
   bool _stepDownsample = false;
   bool _stepFilter = true;
   bool _stepBadChannel = true;
-  bool _stepGedai = true;
   bool _stepInterpolate = true;
 
   bool _isProcessing = false;
@@ -77,7 +76,6 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
       _stepDownsample = false;
       _stepFilter = false;
       _stepBadChannel = false;
-      _stepGedai = false;
       _stepInterpolate = false;
       _suffixController = TextEditingController(text: '_noecg');
     } else if (widget.initialStimArtifactOnly) {
@@ -86,7 +84,6 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
       _stepDownsample = false;
       _stepFilter = false;
       _stepBadChannel = false;
-      _stepGedai = false;
       _stepInterpolate = false;
       _suffixController = TextEditingController(text: '_stimclean');
     } else {
@@ -95,7 +92,6 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
       _stepDownsample = false;
       _stepFilter = true;
       _stepBadChannel = true;
-      _stepGedai = true;
       _stepInterpolate = true;
       _suffixController = TextEditingController(text: '_clean');
     }
@@ -161,7 +157,6 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
     if (_stepDownsample) steps.add('downsample');
     if (_stepFilter) steps.add('filter');
     if (_stepBadChannel) steps.add('badchannel');
-    if (_stepGedai) steps.add('gedai');
     if (_stepInterpolate) steps.add('interpolate');
 
     if (steps.isEmpty) {
@@ -385,7 +380,7 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
                       style: const TextStyle(fontSize: 12),
                     ),
                     const SizedBox(height: 12),
-                    const Text('Pipeline Steps (ccstools / GEDAI):', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const Text('Pipeline Steps:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                     const SizedBox(height: 4),
                     CheckboxListTile(
                       dense: true,
@@ -517,13 +512,6 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
                         ),
                       ),
 
-                    CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('GEDAI Artifact Denoising (Leadfield GED)', style: TextStyle(fontSize: 12)),
-                      value: _stepGedai,
-                      onChanged: _isProcessing ? null : (v) => setState(() => _stepGedai = v ?? true),
-                    ),
                     CheckboxListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,

@@ -88,7 +88,9 @@ void main() {
     expect(cfg.spectrogramEnabled, isFalse);
     final eeg = await backend.computeNightProducts(raw, cfg);
     expect(eeg.spectrogramPower, isEmpty);
-    expect(eeg.swaPerEpoch, isEmpty);
+    expect(eeg.epochPeriodograms, isEmpty);
+    // SWA is always computed (lightweight 0.5–4 Hz trace) even with spectrogram off.
+    expect(eeg.swaPerEpoch.length, 6);
     final viewport = await backend.viewportFromEeg(
       eeg,
       currentEpoch: 1,

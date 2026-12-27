@@ -68,7 +68,7 @@ artefact line is found. Run it first, before filtering and bad-channel detection
 (the artefact otherwise makes RANSAC flag every channel as bad):
 
 ```bash
-analyse-nidra --preprocess recording.edf --steps stimartifact,filter,badchannel,interpolate,gedai \
+analyse-nidra --preprocess recording.edf --steps stimartifact,filter,badchannel,interpolate \
   [--stim-f0 <hz>] [--stim-win <sec, default 20>] [--stim-max-combs <n, default 3>]
 ```
 
@@ -81,11 +81,11 @@ across channels.
 ## Sleep staging, respiratory and PLM analysis
 
 ```bash
-# Automated staging (all algorithms are native; multi-montage consensus)
-analyse-nidra --stage night.edf --algorithm luna \
+# Automated staging (YASA is built in; GSSC needs the separate add-on)
+analyse-nidra --stage night.edf --algorithm yasa \
   [--eeg C4-A1,C3-A2] [--ref M1,M2] [--eog LOC] [--emg Chin] \
   [--sequence-correction sleepgpt] [--out-dir DIR]
-# -> night_luna_scoring.json (never overwrites night_scoring.json)
+# -> night_yasa_scoring.json (never overwrites night_scoring.json)
 
 # Channel list with guessed PSG roles (JSON)
 analyse-nidra --list-signals night.edf

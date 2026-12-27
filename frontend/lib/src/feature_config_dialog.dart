@@ -298,7 +298,7 @@ class _FeaturesAndPreprocessingWidgetState
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Default parameters used by ccstools / AnalyseNidra in interactive and batch preprocessing.',
+                    'Default parameters used by AnalyseNidra in interactive and batch preprocessing.',
                     style: TextStyle(fontSize: 11.5, color: Colors.black54),
                   ),
                   const Divider(height: 16),
@@ -329,7 +329,7 @@ class _FeaturesAndPreprocessingWidgetState
                                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
                                   ),
                                   Text(
-                                    'Continuous adaptive harmonic comb filter: removes periodic electrical stimulation on the continuous raw signal (not epoch-based like GEDAI).',
+                                    'Continuous adaptive harmonic comb filter: removes periodic electrical stimulation on the continuous raw signal.',
                                     style: TextStyle(fontSize: 10.5, color: Colors.black87),
                                   ),
                                 ],
@@ -843,7 +843,7 @@ class _FeaturesAndPreprocessingWidgetState
                           label: 'SW Freq Max (Hz)',
                           controller: _swHiCtrl,
                           hint: '2.0',
-                          onChanged: (v) => c.slowWaveFreqMax = v ?? 2.0,
+                          onChanged: (v) => c.slowWaveFreqMax = v ?? 1.5,
                         ),
                       ),
                       const SizedBox(width: 8),

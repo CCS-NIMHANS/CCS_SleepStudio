@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ccs_sleep_studio/src/models.dart';
 import 'package:ccs_sleep_studio/src/synced_video_panel.dart';
-import 'package:ccs_sleep_studio/src/timeline_painter.dart';
+import 'package:ccs_sleep_studio/src/selection_overlay.dart';
 
 void main() {
   group('Video & Viewer Enhancements Tests', () {

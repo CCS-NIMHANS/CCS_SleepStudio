@@ -22,6 +22,13 @@ const int kDigitCapA2 = 22;
 const int kDigitCapA3 = 23;
 const int kDigitCapSequence = 24;
 
+/// The automatic EEG arousal detector agrees poorly with experts (event F1 0.33
+/// against 0.80 between experts), so its output is always marked experimental.
+String _arousalSourceLabel(Object? source) {
+  final text = source?.toString() ?? '—';
+  return text.startsWith('auto') ? '$text, experimental' : text;
+}
+
 /// Arousals found by the automatic EEG arousal detector of the respiratory
 /// analysis (manually scored arousals keep their own markers).
 const int kDigitArousal = 25;
@@ -50,7 +57,7 @@ const Map<int, String> kPsgEventNames = {
   kDigitCapA2: 'CAP A2',
   kDigitCapA3: 'CAP A3',
   kDigitCapSequence: 'CAP Sequence',
-  kDigitArousal: 'Arousal (auto)',
+  kDigitArousal: 'Arousal (auto, experimental)',
 };
 
 String psgSidecarBase(String recordingPath) {
@@ -358,7 +365,7 @@ List<(String, List<(String, String)>)> respiratorySummarySections(
         ('Cheyne–Stokes breathing', '${f['Cheyne_Stokes_breathing'] ?? '—'} (${v('CSB_minutes')} min)'),
         ('REM-related OSA', f['REM_related_OSA']?.toString() ?? '—'),
         ('Positional OSA', f['positional_OSA']?.toString() ?? '—'),
-        ('Arousal index (${f['arousal_source'] ?? '—'})', v('arousal_index')),
+        ('Arousal index (${_arousalSourceLabel(f['arousal_source'])})', v('arousal_index')),
       ],
     ),
     (

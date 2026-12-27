@@ -55,6 +55,24 @@ release_check.log
 # Licence texts must be tracked
 !LICENSES/*.txt
 
-# Third-party model weights: distributed as optional model packs, not in this repo
+# Only models we may redistribute under MIT-compatible terms are tracked:
+# YASA (BSD-3-Clause) and SleepGPT (Apache-2.0)
 analyseNidra/assets/models/*
 !analyseNidra/assets/models/yasa/
+!analyseNidra/assets/models/sleepgpt/
+# Build caches
+.dart_tool/
+.flutter-plugins-dependencies
+# Old Python backend: kept on disk if you need it, no longer part of the repository
+/backend/
+/scratch/
+/brain/
+/tmp/
+
+# Model checkpoints are never committed (weights the app needs are JSON)
+*.onnx
+*.pt
+*.pth
+*.pth.tar
+*.joblib
+*.ckpt

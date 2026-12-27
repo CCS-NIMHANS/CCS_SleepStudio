@@ -1,10 +1,10 @@
 //! Optional, user-installed model packs.
 //!
-//! CCS Sleep Studio is MIT-licensed. Several third-party staging models carry
-//! copyleft or non-commercial terms (or no stated weight licence), so their
-//! trained weights are **not bundled**. They are installed on demand, from
-//! inside the app, after the user has seen and accepted the upstream terms.
-//! Only data files are downloaded; all inference code is part of this crate.
+//! CCS Sleep Studio is MIT-licensed and bundles only models it may redistribute
+//! under compatible terms (YASA, BSD-3-Clause; SleepGPT, Apache-2.0). Stagers
+//! under other licences are separate programs that the user can install from
+//! inside the app after seeing and accepting their terms. They run as their own
+//! process (see [`crate::staging::addon`]); nothing is linked into this crate.
 //!
 //! Packs install into a per-user directory that [`super::staging::assets`]
 //! searches automatically, so scorers need no changes.
@@ -32,6 +32,20 @@ pub struct PackFile {
     pub bytes: u64,
     #[serde(default)]
     pub url: Option<String>,
+    /// Release-asset name when it differs from the flattened path.
+    #[serde(default)]
+    pub asset: Option<String>,
+    /// `macos`, `windows` or `linux`; absent for platform-independent files.
+    #[serde(default)]
+    pub platform: Option<String>,
+    #[serde(default)]
+    pub executable: bool,
+}
+
+impl PackFile {
+    fn is_for_this_platform(&self) -> bool {
+        self.platform.as_deref().is_none_or(|p| p == std::env::consts::OS)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -48,14 +62,21 @@ pub struct Pack {
     pub commercial_use: bool,
     #[serde(default)]
     pub experimental: bool,
+    /// Overrides the manifest's `base_url`.
     #[serde(default)]
-    pub requires_feature: Option<String>,
-    /// `hosted`: files are published and may be downloaded. `pending_permission`: the
-    /// weights' owners have not yet agreed to redistribution; the app will not download
-    /// them from the project's host. Defaults to the safe value.
+    pub base_url: Option<String>,
+    /// `hosted`: files are published and may be downloaded. `pending_release`: the
+    /// add-on's release has not been published yet. `pending_permission`: the
+    /// owners have not agreed to redistribution. Defaults to the safe value.
     #[serde(default = "default_availability")]
     pub availability: String,
     pub files: Vec<PackFile>,
+}
+
+impl Pack {
+    fn files_here(&self) -> impl Iterator<Item = &PackFile> {
+        self.files.iter().filter(|f| f.is_for_this_platform())
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -122,9 +143,9 @@ fn hex(b: &[u8]) -> String {
 /// True when every file of the pack is present with the right hash.
 pub fn is_installed(pack: &Pack) -> bool {
     let dir = packs_dir();
-    pack.files.iter().all(|f| {
+    pack.files_here().all(|f| {
         let p = dir.join(&f.path);
-        p.metadata().map(|m| m.len() == f.bytes).unwrap_or(false)
+        f.bytes > 0 && p.metadata().map(|m| m.len() == f.bytes).unwrap_or(false)
     })
 }
 
@@ -136,10 +157,6 @@ pub fn status_json() -> Result<String> {
         .packs
         .iter()
         .map(|p| {
-            let gated_out = match p.requires_feature.as_deref() {
-                Some("pops") => !cfg!(feature = "pops"),
-                _ => false,
-            };
             serde_json::json!({
                 "id": p.id, "name": p.name, "algorithm": p.algorithm,
                 "licence": p.licence, "licence_url": p.licence_url, "upstream": p.upstream,
@@ -147,8 +164,8 @@ pub fn status_json() -> Result<String> {
                 "commercial_use": p.commercial_use, "experimental": p.experimental,
                 "installed": is_installed(p),
                 "availability": p.availability,
-                "available_in_this_build": !gated_out,
-                "size_bytes": p.files.iter().map(|f| f.bytes).sum::<u64>(),
+                "available_in_this_build": true,
+                "size_bytes": p.files_here().map(|f| f.bytes).sum::<u64>(),
             })
         })
         .collect();
@@ -163,7 +180,8 @@ fn flat_name(path: &str) -> String {
 
 fn file_url(base: &str, f: &PackFile) -> String {
     f.url.clone().unwrap_or_else(|| {
-        format!("{}/{}", base.trim_end_matches('/'), flat_name(&f.path))
+        let name = f.asset.clone().unwrap_or_else(|| flat_name(&f.path));
+        format!("{}/{name}", base.trim_end_matches('/'))
     })
 }
 
@@ -182,19 +200,15 @@ pub fn install(id: &str, accepted: bool, progress: &mut dyn FnMut(&str)) -> Resu
             pack.id, pack.licence, pack.terms, pack.upstream
         );
     }
-    if pack.requires_feature.as_deref() == Some("pops") && !cfg!(feature = "pops") {
-        bail!("Pack '{}' is GPL-3.0 and this build was compiled without the `pops` feature.", pack.id);
-    }
     if pack.availability != "hosted" && std::env::var(BASE_URL_ENV).is_err() {
         bail!(
-            "Model pack '{}' is not yet available for download: redistribution permission from the weights' owners is pending. \
-             Obtain the weights from the upstream project ({}) or set {} to a location you are entitled to use.",
-            pack.id, pack.upstream, BASE_URL_ENV
+            "'{}' is not yet available for download ({}). See {}.",
+            pack.id, pack.availability.replace('_', " "), pack.upstream
         );
     }
-    let base = std::env::var(BASE_URL_ENV).unwrap_or_else(|_| m.base_url.clone());
+    let base = std::env::var(BASE_URL_ENV).unwrap_or_else(|_| pack.base_url.clone().unwrap_or_else(|| m.base_url.clone()));
     let dir = packs_dir();
-    for f in &pack.files {
+    for f in pack.files_here() {
         let dest = dir.join(&f.path);
         if dest.metadata().map(|x| x.len() == f.bytes).unwrap_or(false)
             && sha256_file(&dest).map(|h| h == f.sha256).unwrap_or(false)
@@ -230,6 +244,11 @@ pub fn install(id: &str, accepted: bool, progress: &mut dyn FnMut(&str)) -> Resu
                 bail!("checksum mismatch for {} (expected {}, got {got})", f.path, f.sha256);
             }
         }
+        #[cfg(unix)]
+        if f.executable {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
+        }
         fs::rename(&tmp, &dest)?;
     }
     // Record what was accepted.
@@ -243,25 +262,20 @@ pub fn install(id: &str, accepted: bool, progress: &mut dyn FnMut(&str)) -> Resu
     Ok(())
 }
 
-/// Maintainer helper: copy the pack files from a development checkout
-/// (`assets/models`) into `out_dir` using the flattened release-asset names,
-/// verifying hashes against the manifest.
-pub fn export_for_release(models_root: &Path, out_dir: &Path) -> Result<usize> {
-    let m = manifest()?;
-    fs::create_dir_all(out_dir)?;
-    let mut n = 0;
-    for p in &m.packs {
-        for f in &p.files {
-            let src = models_root.join(&f.path);
-            let h = sha256_file(&src).with_context(|| format!("missing {}", src.display()))?;
-            if h != f.sha256 {
-                bail!("{} differs from the manifest hash", src.display());
-            }
-            fs::copy(&src, out_dir.join(flat_name(&f.path)))?;
-            n += 1;
-        }
+/// Maintainer helper: fill in the size and SHA-256 of a pack's files from a
+/// folder holding its published release assets, and mark the pack as hosted.
+/// Prints the updated manifest, to be saved as `assets/model_packs.json`.
+pub fn pin_release(id: &str, assets_dir: &Path) -> Result<String> {
+    let mut m = manifest()?;
+    let pack = m.packs.iter_mut().find(|p| p.id == id).with_context(|| format!("unknown model pack '{id}'"))?;
+    for f in &mut pack.files {
+        let name = f.asset.clone().unwrap_or_else(|| flat_name(&f.path));
+        let src = assets_dir.join(&name);
+        f.bytes = src.metadata().with_context(|| format!("missing {}", src.display()))?.len();
+        f.sha256 = sha256_file(&src)?;
     }
-    Ok(n)
+    pack.availability = "hosted".into();
+    Ok(serde_json::to_string_pretty(&m)?)
 }
 
 #[cfg(test)]
@@ -292,7 +306,7 @@ mod tests {
     }
 
     #[test]
-    fn availability_defaults_to_pending_and_manifest_marks_hosted() {
+    fn availability_defaults_to_pending() {
         let pack: Pack = serde_json::from_value(serde_json::json!({
             "id": "example",
             "name": "Example",
@@ -307,14 +321,19 @@ mod tests {
         .unwrap();
         assert_eq!(pack.availability, "pending_permission");
 
-        let m = manifest().unwrap();
-        for p in &m.packs {
-            let expected = match p.id.as_str() {
-                "gssc" | "pops" => "hosted",
-                _ => "pending_permission",
-            };
-            assert_eq!(p.availability, expected, "unexpected availability for {}", p.id);
+        // A pack may only be offered for download once every file is pinned.
+        for p in &manifest().unwrap().packs {
+            if p.availability == "hosted" {
+                assert!(p.files.iter().all(|f| f.bytes > 0 && !f.sha256.starts_with("0000000000")), "{}", p.id);
+            }
         }
+    }
+
+    #[test]
+    fn only_redistributable_models_are_listed() {
+        let m = manifest().unwrap();
+        assert_eq!(m.bundled, ["yasa", "sleepgpt"]);
+        assert_eq!(m.packs.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["gssc"]);
     }
 
     #[test]
@@ -323,7 +342,7 @@ mod tests {
         unsafe { std::env::set_var(BASE_URL_ENV, "http://127.0.0.1:9") };
         let tmp = std::env::temp_dir().join("ccs_pack_test");
         unsafe { std::env::set_var(PACKS_DIR_ENV, &tmp) };
-        let r = install("tinysleepnet", true, &mut |_| {});
+        let r = install("gssc", true, &mut |_| {});
         assert!(r.is_err());
     }
 }

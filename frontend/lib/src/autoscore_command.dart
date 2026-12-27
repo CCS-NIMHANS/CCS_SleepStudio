@@ -113,6 +113,10 @@ String canonicalAutoscoreAlgorithm(String algorithm) {
   final key = algorithm.trim().toLowerCase().replaceAll('-', '_');
   switch (key) {
     case '':
+    case 'dreamento':
+    case 'sleepeegpy':
+      // Both products call YASA for staging.
+      return 'yasa';
     case 'tinysleepnet_rust':
     case 'tinysleepnet_physioex':
       return 'tinysleepnet';
@@ -143,10 +147,6 @@ String autoscoreAlgorithmLabel(String algorithm) {
       return 'SeqSleepNet';
     case 'sleeptransformer':
       return 'SleepTransformer';
-    case 'dreamento':
-      return 'Dreamento';
-    case 'sleepeegpy':
-      return 'SleepEEGpy';
     default:
       return algorithm;
   }
@@ -181,7 +181,7 @@ List<String> buildNativeStageArgs({
     canonicalAutoscoreAlgorithm(algorithm),
   ];
   final correction = sequenceCorrection?.trim() ?? '';
-  // Always pass the choice explicitly: the engine defaults to SleepGPT.
+  // Always pass the choice explicitly.
   args.addAll(['--sequence-correction', correction.isEmpty ? 'none' : correction]);
   if (correction.isNotEmpty && correction != 'none') {
     if (correction == 'sleepgpt') {
@@ -228,20 +228,26 @@ String nativeStageOutputPath(
   return '$dir$sep${name}_${postfix}_scoring.json';
 }
 
-/// Autoscoring algorithms offered in every AutoscoreNidra dialog, all run by
-/// the native `analyse-nidra` engine: (key, label).
+/// Autoscoring algorithms offered in every AutoscoreNidra dialog (interactive
+/// and batch): (key, label). Only models we may distribute are listed. GSSC is
+/// a separately licensed program that the user installs from Manage model packs.
 const List<(String, String)> autoscoreAlgorithmOptions = [
-  ('yasa', 'YASA LightGBM (recommended, with SleepGPT)'),
-  ('luna', 'Luna POPS'),
-  ('sleeptransformer', 'SleepTransformer (PhysioEx)'),
-  ('gssc', 'Greifswald Sleep Stage Classifier (GSSC)'),
-  ('tinysleepnet', 'TinySleepNet (PhysioEx)'),
-  ('seqsleepnet', 'SeqSleepNet (PhysioEx)'),
-  ('usleep', 'U-Sleep (experimental)'),
-  ('dreamento', 'Dreamento (same engine as YASA)'),
-  ('sleepeegpy', 'SleepEEGpy (same engine as YASA)'),
+  ('yasa', 'YASA LightGBM (recommended)'),
+  ('gssc', 'GSSC (separate AGPL-3.0 add-on)'),
 ];
 
-/// Default autoscoring setup: YASA with SleepGPT sequence correction.
+/// Default autoscoring setup: YASA without sequence correction. SleepGPT is
+/// optional; it did not improve agreement with experts in our validation.
 const String kDefaultAutoscoreAlgorithm = 'yasa';
-const String kDefaultSequenceCorrection = 'sleepgpt';
+const String kDefaultSequenceCorrection = 'none';
+
+/// Largest SleepGPT weight the engine accepts; above it the hypnogram
+/// collapses to a single stage.
+const double kMaxSleepGptAlpha = 0.2;
+
+/// Warnings printed by the engine (lines that start with `WARNING `).
+List<String> engineWarnings(Iterable<String> logLines) => {
+  for (final line in logLines)
+    if (line.trimLeft().startsWith('WARNING '))
+      line.trimLeft().substring('WARNING '.length).trim(),
+}.toList();

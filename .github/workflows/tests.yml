@@ -25,6 +25,11 @@ jobs:
           workspaces: |
             bridge
             analyseNidra
+      - name: Only redistributable models and MIT-compatible sources are tracked
+        run: |
+          test -z "$(git ls-files analyseNidra/assets/models | grep -v -E '/models/(yasa|sleepgpt)/')"
+          ! grep -rlE 'SPDX-License-Identifier: *(A?GPL|LGPL)' analyseNidra/src bridge/src frontend/lib
+          test -z "$(git ls-files | grep -iE '\.(pt|pth|tar|onnx|joblib|mod|ckpt)$')"
       - name: bridge tests
         run: cargo test
         working-directory: bridge

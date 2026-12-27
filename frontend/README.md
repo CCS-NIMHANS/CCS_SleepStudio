@@ -7,7 +7,7 @@ CCS Sleep Studio is comprised of the following key modules:
 *   **AutoscoreNidra**: Automated sleep scoring module.
 *   **AnalyseNidra**: Automated sleep EEG analysis and reporting module.
 
-Rebuilt from the ground up using **Flutter** for a lightweight, fluid UI, and **Rust** for native-speed signal processing, **CCS Sleep Studio** is inspired heavily from the Python-based [ScoringHero](https://github.com/SvennoNito/ScoringHero) repository. It operates without any complex Python or MATLAB runtime setup, bringing near-instant response times to massive sleep EEG files.
+Rebuilt from the ground up using **Flutter** for a lightweight, fluid UI, and **Rust** for native-speed signal processing, **CCS Sleep Studio** was inspired by the Python application [ScoringHero](https://github.com/SvennoNito/ScoringHero). It operates without any complex Python or MATLAB runtime setup, bringing near-instant response times to massive sleep EEG files.
 
 ![CCS Sleep Studio Main Window](screenshots/main.png)
 

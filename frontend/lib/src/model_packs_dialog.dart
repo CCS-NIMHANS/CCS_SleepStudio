@@ -37,7 +37,7 @@ class ModelPackInfo {
   final bool experimental;
   final bool installed;
   final bool availableInThisBuild;
-  /// 'hosted' or 'pending_permission'.
+  /// 'hosted', 'pending_release' or 'pending_permission'.
   final String availability;
   bool get isHosted => availability == 'hosted';
   final int sizeBytes;
@@ -267,7 +267,7 @@ class _ModelPacksDialogState extends State<ModelPacksDialog> {
         children: [
           Icon(Icons.download_for_offline_outlined),
           SizedBox(width: 8),
-          Text('Optional Model Packs'),
+          Text('Optional Staging Add-ons'),
         ],
       ),
       content: SizedBox(
@@ -383,7 +383,7 @@ class _ModelPacksDialogState extends State<ModelPacksDialog> {
       );
     }
     if (status.packs.isEmpty) {
-      return const Center(child: Text('No optional model packs listed.'));
+      return const Center(child: Text('No optional add-ons listed.'));
     }
 
     return ListView.separated(
@@ -441,7 +441,13 @@ class _ModelPacksDialogState extends State<ModelPacksDialog> {
                           if (!pack.availableInThisBuild)
                             _badge('Requires GPL build', Colors.grey.shade200, Colors.grey.shade800),
                           if (!pack.isHosted)
-                            _badge('Awaiting author permission', Colors.red.shade50, Colors.red.shade900),
+                            _badge(
+                              pack.availability == 'pending_release'
+                                  ? 'Coming soon'
+                                  : 'Awaiting author permission',
+                              Colors.red.shade50,
+                              Colors.red.shade900,
+                            ),
                         ],
                       ),
                       const SizedBox(height: 6),

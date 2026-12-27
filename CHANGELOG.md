@@ -4,6 +4,26 @@ All notable changes to **CCS Sleep Studio** are documented in this file.
 
 ---
 
+## [1.53.0]
+*   **Staging models limited to what we may distribute (interactive and batch):**
+    - Bundled: YASA (BSD-3-Clause) and SleepGPT (Apache-2.0; weights are bit-identical to the file published in the authors' repository).
+    - GSSC (AGPL-3.0) moved out of this repository into a separate program that the app can install and start.
+    - Removed: Luna POPS (GPL-3.0), TinySleepNet, SeqSleepNet, SleepTransformer and U-Sleep. Existing hypnograms from these models can still be opened and compared. Dreamento and SleepEEGpy were aliases of YASA and are no longer listed separately.
+    - Default is YASA without sequence correction. SleepGPT is opt-in and its weight is limited to 0.2.
+*   **Spindle and slow-wave filters now match YASA for any band:**
+    - Filters are designed as in MNE-Python (transition bandwidths as in YASA). Previously 11–16 Hz (the default) used a shorter approximate filter, and 12–16 Hz used the 12–15 Hz filter. Spindle counts change by a few percent.
+    - The slow-wave default is now shown as 0.3–1.5 Hz (YASA's default). Earlier versions displayed 0.3–2.0 Hz but filtered at 1.5 Hz, so default results are unchanged. If a saved configuration contains 2.0 Hz, that band is now really applied.
+*   **GEDAI artefact step removed** from interactive and batch preprocessing: the original method is under a non-commercial licence with a patent pending. Saved settings that contain it still run; the step is skipped with a warning.
+*   **Viewer rewritten:** the display signal processing, plots, colour scales, scoring-file code and quick event finders were written anew. They replace the parts that were ported from ScoringHero 0.2.4; scoring and settings files stay compatible.
+    - Display filters are now Butterworth and 3 dB down at the frequency you enter. The earlier filters removed clearly more than that (the 0.3 Hz high-pass also weakened slow waves). Analyses are not affected.
+    - The wavelet map is in the same units as the night's baseline, with sharper frequency resolution for spindles. The spectrum's "1/f Removed" now subtracts a fitted 1/f line, in dB.
+    - New stage colours that remain distinct with common colour-vision deficiencies.
+    - "Find spindles" (criteria of YASA) and "Find K-complexes" (experimental) replace the MT-Spindle and MT-KCD detectors. Events found earlier stay in their files.
+    - Scoring files now keep the channel and type of each event. Exported text files mark unscored epochs as "Uns" instead of writing them as Wake.
+*   **Warnings and labels:** the engine warns when EEG amplitude looks uncalibrated; automatic arousals are labelled experimental in the app and reports.
+*   `analyse-nidra --version` now reports the application version.
+*   The retired Python backend and its bundled weights were removed from the repository.
+
 ## [1.50.3]
 *   **App Version Traceability in All CSV Exports:**
     - Embedded `App Version` column across all compiled master sheets (`AnalyseNidra_channel_master_sheet_*.csv`, `AnalyseNidra_regional_master_sheet_*.csv`) alongside `Recording Date` for complete auditability and long-term traceback.

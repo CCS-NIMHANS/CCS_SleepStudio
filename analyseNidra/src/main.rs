@@ -10,7 +10,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-const VERSION: &str = "1.26.0";
+const VERSION: &str = env!("CCS_APP_VERSION");
 
 const USAGE: &str = "usage: analyse-nidra <recording.edf> <scoring.json> \
 [core.json|-] [pac.json|-] [slow-waves.json|-] [spindles.json|-] [regional.csv|-] \
@@ -18,13 +18,13 @@ const USAGE: &str = "usage: analyse-nidra <recording.edf> <scoring.json> \
 [--lights-off-sec SEC] [--lights-on-sec SEC] [--per-channel] [--region-map <json_or_file>] \
 [--analyses core,pac,slow_waves,spindles,nlg | --skip <list>] [--nlg-out <nlg.json>] [--nlg-bands slow_wave,sigma[,alpha]] \
 [--nlg-smooth-rate 0.01666] [--nlg-undersample N] [--nlg-edf-dir DIR] [--config <config.json>] [--version]\n\
-   or: analyse-nidra --preprocess <recording.edf> [--out-dir <dir>] [--steps <stimartifact,ecg,filter,badchannel,interpolate,gedai,save>] \
+   or: analyse-nidra --preprocess <recording.edf> [--out-dir <dir>] [--steps <stimartifact,ecg,filter,badchannel,interpolate,save>] \
 [--downsample-hz <hz>] [--bandpass-lo <lo>] [--bandpass-hi <hi>] [--notch-hz <notch>] [--suffix <_clean>] \
 [--stim-f0 <hz>] [--stim-win <sec>] [--stim-max-combs <n>] [--ecg-channel <ch>]\n\
    or: analyse-nidra --remove-ecg <recording.edf> [--ecg <ch>] [--eeg-channels <ch1,ch2>] [--out-dir <dir>] [--suffix <_noecg>]\n\
-   or: analyse-nidra --stage <recording.edf> [--algorithm <yasa|luna|sleeptransformer|gssc|tinysleepnet|seqsleepnet|usleep|dreamento|sleepeegpy>] (default yasa + sleepgpt) \
+   or: analyse-nidra --stage <recording.edf> [--algorithm <yasa|gssc>] (default yasa; gssc needs the separate AGPL-3.0 add-on) \
 [--sequence-correction <none|sleepgpt>] [--eeg C4,C3] [--ref M1,M2] [--eog E1,E2] [--emg Chin1,Chin2] [--out <output.json>] [--out-dir <dir>] \
-[--sleepgpt-alpha <0.1>] [--sleepgpt-ngram <30>]\n\
+[--sleepgpt-alpha <0.1, max 0.2>] [--sleepgpt-ngram <30>]\n\
    or: analyse-nidra --apply-sleepgpt <scoring.json> [--out <output.json>] [--alpha <0.1>] [--ngram <30>]\n\
    or: analyse-nidra --respiratory <recording.edf> [--scoring <s.json>] [--thermal ch] [--pressure ch] [--flow ch] [--thorax ch] \
 [--abdomen ch] [--effort-sum ch] [--spo2 ch] [--pulse ch] [--ecg ch] [--snore ch] [--position ch] [--supine-codes 6] \
@@ -619,7 +619,7 @@ fn handle_stage_cli(args: impl IntoIterator<Item = OsString>) -> Result<()> {
         // Default: YASA with SleepGPT sequence correction (best agreement
         // with manual scoring on the bundled control recordings).
         algorithm: "yasa".into(),
-        sequence_correction: "sleepgpt".into(),
+        sequence_correction: "none".into(),
         ..Default::default()
     };
 
@@ -1097,11 +1097,11 @@ fn main() -> Result<()> {
         println!("installed");
         return Ok(());
     }
-    if raw_args[0] == "--export-model-packs" {
-        let out = raw_args.get(1).context("usage: --export-model-packs <out_dir> [models_root]")?;
-        let root = raw_args.get(2).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/models"));
-        let n = analyse_nidra::model_packs::export_for_release(&root, Path::new(out))?;
-        println!("exported {n} files");
+    if raw_args[0] == "--pin-model-pack" {
+        // Maintainers: analyse-nidra --pin-model-pack gssc <folder with the release assets>
+        let id = raw_args.get(1).context("usage: --pin-model-pack <id> <assets_dir>")?;
+        let dir = raw_args.get(2).context("usage: --pin-model-pack <id> <assets_dir>")?;
+        println!("{}", analyse_nidra::model_packs::pin_release(&id.to_string_lossy(), Path::new(dir))?);
         return Ok(());
     }
     if raw_args[0] == "--list-signals" {
@@ -1121,48 +1121,6 @@ fn main() -> Result<()> {
     if raw_args.iter().any(|a| a == "--cap") {
         return handle_cap_cli(raw_args);
     }
-    if raw_args[0] == "--pops-debug" {
-        #[cfg(not(feature = "pops"))]
-        bail!("--pops-debug requires the `pops` feature (GPL-3.0). See docs/LICENSING.md.");
-        #[cfg(feature = "pops")]
-        {
-            // analyse-nidra --pops-debug <edf> <eeg> <ref|-> <out.tsv>
-            let a: Vec<String> = raw_args.iter().map(|x| x.to_string_lossy().to_string()).collect();
-            if a.len() < 5 {
-                bail!("usage: --pops-debug <edf> <eeg> <ref|-> <out.tsv>");
-            }
-            let mut wanted = vec![a[2].clone()];
-            if a[3] != "-" {
-                wanted.push(a[3].clone());
-            }
-            let data = analyse_nidra::edf::read_selected(Path::new(&a[1]), &wanted)?;
-            let mut sig = data.data_uv[0].clone();
-            if data.data_uv.len() > 1 {
-                for (x, r) in sig.iter_mut().zip(&data.data_uv[1]) {
-                    *x -= r;
-                }
-            }
-            let model = analyse_nidra::staging::pops::PopsModel::load_default()?;
-            let (kept, x, labels) = analyse_nidra::staging::pops::debug_features(&sig, data.sfreq, &model);
-            let probs = analyse_nidra::staging::pops::score_pops_channel(&sig, data.sfreq, &model)?;
-            let mut out = String::from("E\t");
-            out.push_str(&labels.join("\t"));
-            out.push_str("\tPW\tPN1\tPN2\tPN3\tPR\n");
-            for (k, e) in kept.iter().enumerate() {
-                out.push_str(&format!("{}", e + 1));
-                for v in &x[k] {
-                    out.push_str(&format!("\t{v}"));
-                }
-                for v in probs[*e] {
-                    out.push_str(&format!("\t{v}"));
-                }
-                out.push('\n');
-            }
-            std::fs::write(&a[4], out)?;
-            return Ok(());
-        }
-    }
-
     let cli = parse_cli(raw_args)?;
     let edf_path = cli.edf_path;
     let scoring_path = cli.scoring_path;

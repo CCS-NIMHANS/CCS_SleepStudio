@@ -1,6 +1,5 @@
 pub mod ecg_artifact;
 pub mod export;
-pub mod gedai;
 pub mod montage;
 pub mod ransac;
 pub mod spline;
@@ -8,7 +7,6 @@ pub mod stim_artifact;
 
 use anyhow::{Context, Result};
 use export::write_edf_file_with_prefilter;
-use gedai::{gedai_denoise, GedaiConfig};
 use rayon::prelude::*;
 use ransac::{detect_bad_channels, interpolate_bad_channels, RansacConfig};
 use stim_artifact::{remove_stimulation_artifact, StimArtifactConfig, StimArtifactReport};
@@ -40,7 +38,6 @@ impl Default for PreprocessingPipelineConfig {
                 "filter".to_string(),
                 "badchannel".to_string(),
                 "interpolate".to_string(),
-                "gedai".to_string(),
                 "save".to_string(),
             ],
             downsample_freq: Some(250.0),
@@ -197,9 +194,7 @@ pub fn run_preprocessing(
                 }
             }
             "gedai" => {
-                println!("PROGRESS 0.80 Running GEDAI artifact removal and Haar MODWT decomposition...");
-                let gedai_cfg = GedaiConfig::default();
-                signals = gedai_denoise(&channel_names, &signals, sfreq, &gedai_cfg);
+                println!("Warning: the 'gedai' step was removed in v1.53.0 (non-commercial licence of the original method) and is skipped.");
             }
             "save" => {
                 // Handled below after loop

@@ -1,23 +1,29 @@
-# Model licensing and model packs
+# Staging models and licences
 
-CCS Sleep Studio's own source code is MIT-licensed. Trained staging models are third-party works whose licences differ, and some are copyleft (AGPL-3.0, GPL-3.0), non-commercial, or have no stated licence for the weights. Having no stated licence means all rights stay with the authors, so these weights are not redistributed with the MIT application.
+CCS Sleep Studio is MIT-licensed. It bundles only models whose published licence allows redistribution in an MIT-licensed application. *This is a maintainers' note, not legal advice.*
 
-## Design
-1. **Code and weights are separate.** All inference code (feature extraction, windowing, ONNX execution) is in this repository under MIT. Weights are data files.
-2. **Only YASA is bundled.** Its classifiers are distributed by their author under BSD-3-Clause.
-3. **Everything else is an optional model pack**, listed in `analyseNidra/assets/model_packs.json` (id, licence, terms, upstream, citation, per-file SHA-256). Packs install into a per-user folder (macOS `~/Library/Application Support/CCS Sleep Studio/model_packs`, Windows `%LOCALAPPDATA%\CCS Sleep Studio\model_packs`, Linux `~/.local/share/ccs-sleep-studio/model_packs`; override with `CCS_MODEL_PACKS_DIR`). The staging code searches this folder automatically.
-4. **Installation requires acceptance.** The app shows the pack's licence and terms; the CLI refuses without `--accept-license`. Acceptance is recorded in `<id>.accepted.json`. Files are downloaded to the user's machine and checked against the manifest hashes.
-5. **Luna POPS** is GPL-3.0 (code and weights) and is part of the optional GPL edition only (`--features pops`).
+| Model | Licence | In this release | Why |
+|:--|:--|:--|:--|
+| YASA | BSD-3-Clause (code and classifiers) | Bundled | Permissive |
+| SleepGPT | Apache-2.0 | Bundled, off by default | The authors publish the weights inside their Apache-2.0 repository. We ship the licence text and a notice of our format conversion |
+| GSSC | AGPL-3.0 (code and networks) | Separate add-on program | Copyleft: cannot be combined with an MIT program, but can be a separate program that the user installs |
+| Luna POPS | GPL-3.0 | Not included | Copyleft; permission requested from the authors |
+| TinySleepNet | Apache-2.0, but the README says "academic and non-commercial use only" | Not included | Contradictory terms |
+| SeqSleepNet | Upstream repository CC-BY-NC-4.0; no licence for the checkpoint used | Not included | Non-commercial / unstated |
+| SleepTransformer | No licence for the checkpoint used | Not included | Unstated |
+| U-Sleep | Tutorial checkpoint with unstated origin | Not included | Unstated |
 
-## CLI
-    analyse-nidra --model-packs                                  # JSON status of all packs
-    analyse-nidra --install-model-pack gssc --accept-license     # install one
-    analyse-nidra --export-model-packs <dir> [models_root]       # maintainers: flatten files for hosting
+## How the GSSC add-on stays separate
+- Its source, including the Rust port of GSSC's inference code and the converted networks, is in its own AGPL-3.0 repository (`CCS_SleepStudio_GSSC`). No GSSC-derived code is in this repository.
+- `ccs-gssc` is a complete command-line program that is useful without CCS Sleep Studio: it reads an EDF file and writes a hypnogram file.
+- The app starts it as another process with ordinary command-line arguments and reads the file it writes (`analyseNidra/src/staging/addon.rs`). Nothing is linked.
+- The installer does not contain it. The user installs it from *Manage model packs*, after seeing the licence. Files are checked against SHA-256 values in `analyseNidra/assets/model_packs.json`.
+- The add-on uses this project's MIT-licensed library for EDF reading and filtering, which AGPL-3.0 allows.
 
-If SleepGPT is not installed, `--stage` skips sequence correction and prints a warning. Other models report which pack to install.
+## Publishing or updating the add-on (maintainers)
+1. Tag a release in the add-on repository; its workflow builds the program for macOS, Windows and Linux.
+2. Download the release assets into a folder and run `analyse-nidra --pin-model-pack gssc <folder> > model_packs.json`.
+3. Replace `analyseNidra/assets/model_packs.json` with the result. Until this is done the app shows the add-on as "Coming soon".
 
-## Where packs are hosted
-`model_packs.json` points at release assets of a separate repository (`CCS-NIMHANS/CCS_SleepStudio_ModelPacks`, tag `models-v1`; override with `CCS_MODEL_PACKS_BASE_URL`). That repository must carry each pack's upstream licence text and notice, and must not be presented as MIT. Hosting converted weights there is itself a redistribution under the upstream terms: confirm each pack with the upstream authors (or point the manifest at the authors' own URLs where a loadable format exists) before publishing. **This repository's git history and earlier GitHub releases already contain these weights**; consider whether they should be purged or the affected releases amended.
-
-## Status of each pack
-See `THIRD_PARTY_NOTICES.md`. Open items: weight licences for SleepGPT, SleepTransformer, SeqSleepNet, U-Sleep and TinySleepNet are unresolved and should be confirmed in writing with the authors; none of this is legal advice.
+## Developer-only code
+The cargo feature `research-models` compiles our own MIT-licensed inference code for TinySleepNet, SeqSleepNet, SleepTransformer and U-Sleep, for people who hold the weights themselves. It is off in every released build.

@@ -765,7 +765,7 @@ List<ScoredEvent> _assignEventDigits(List<ScoredEvent> events) {
   return [
     for (final ev in events)
       ScoredEvent(
-        digit: (ev.type.startsWith('AnalyseNidra') || ev.type == 'MT-Spindle' || ev.type == 'MT-KCD')
+        digit: (ev.type.startsWith('AnalyseNidra') || ev.type.startsWith('Quick detector') || ev.type == 'MT-Spindle' || ev.type == 'MT-KCD')
             ? ev.digit
             : labelToDigit.putIfAbsent(ev.label.toLowerCase(), () {
                 final d = nextDigit;

@@ -125,7 +125,6 @@ jobs:
       - name: Copy AnalyseNidra into macOS App bundle (Lite)
         run: |
           cp analyseNidra/target/release/analyse-nidra "frontend/build/macos/Build/Products/Release/CCS Sleep Studio.app/Contents/Resources/"
-          cp backend/group_stats.py "frontend/build/macos/Build/Products/Release/CCS Sleep Studio.app/Contents/Resources/"
           test -x "frontend/build/macos/Build/Products/Release/CCS Sleep Studio.app/Contents/Resources/analyse-nidra"
 
       - name: Verify Universal architectures (Lite - Intel x86_64 & Apple Silicon arm64)
@@ -162,7 +161,6 @@ jobs:
         run: |
           cp analyseNidra/target/release/analyse-nidra "frontend/build/macos/Build/Products/Release/CCS Sleep Studio.app/Contents/Resources/"
           cp -r analyseNidra/assets/models "frontend/build/macos/Build/Products/Release/CCS Sleep Studio.app/Contents/Resources/"
-          cp backend/group_stats.py "frontend/build/macos/Build/Products/Release/CCS Sleep Studio.app/Contents/Resources/"
           test -x "frontend/build/macos/Build/Products/Release/CCS Sleep Studio.app/Contents/Resources/analyse-nidra"
 
       - name: Verify Universal architectures (Full - Intel x86_64 & Apple Silicon arm64)
@@ -282,7 +280,6 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item analyseNidra\target\release\analyse-nidra.exe frontend\build\windows\x64\runner\Release\
-          Copy-Item backend\group_stats.py frontend\build\windows\x64\runner\Release\
           if (-not (Test-Path frontend\build\windows\x64\runner\Release\analyse-nidra.exe)) { exit 1 }
 
       - name: Package unsigned Windows Lite binaries for SignPath
@@ -385,7 +382,6 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item analyseNidra\target\release\analyse-nidra.exe frontend\build\windows\x64\runner\Release\
-          Copy-Item backend\group_stats.py frontend\build\windows\x64\runner\Release\
           New-Item -ItemType Directory -Force -Path frontend\build\windows\x64\runner\Release\assets | Out-Null
           Copy-Item -Recurse -Force analyseNidra\assets\models frontend\build\windows\x64\runner\Release\assets\
           if (-not (Test-Path frontend\build\windows\x64\runner\Release\assets\models\yasa\clf_eeg_lgb_0.5.0.json)) { exit 1 }

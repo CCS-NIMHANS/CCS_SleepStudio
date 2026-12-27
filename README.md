@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <b>Current version: 1.52.12</b> ·
+  <b>Current version: 1.53.0</b> ·
   <a href="CHANGELOG.md">Detailed changelog</a> ·
   <a href="https://github.com/CCS-NIMHANS/CCS_SleepStudio/issues">Report a problem</a>
 </p>
@@ -80,7 +80,7 @@ mv ~/Downloads/CCS\ Sleep\ Studio.app /Applications/
 <p align="center">
   <img src="screenshots/sleep_workflow_demo.gif" width="900" alt="CCS Sleep Studio 6-Step Sleep EEG Workflow Demo">
   <br>
-  <sub><b>6-Step Sleep EEG Workflow Walkthrough:</b> Open Raw PSG → One-Click AASM Montage → AI AutoscoreNidra (YASA + SleepGPT) → 60 FPS Caliper Review → All-in-One CAP / REM / AnalyseNidra Pipeline → 8-Page Clinical PDF Report</sub>
+  <sub><b>6-Step Sleep EEG Workflow Walkthrough:</b> Open Raw PSG → One-Click AASM Montage → AutoscoreNidra (YASA) → 60 FPS Caliper Review → All-in-One CAP / REM / AnalyseNidra Pipeline → 8-Page Clinical PDF Report</sub>
 </p>
 
 ---
@@ -89,11 +89,11 @@ mv ~/Downloads/CCS\ Sleep\ Studio.app /Applications/
 
 **CCS Sleep Studio** is a standalone, cross-platform desktop application designed for researchers, sleep clinicians, and neurophysiologists. It delivers an end-to-end environment for sleep EEG/PSG visualization, multi-modal polysomnography event annotation, AI-driven sleep staging, quantitative spectral and nonlinear neurophysiology, and automated publication reporting.
 
-Built using **Flutter** for a high-framerate 60+ FPS UI and a native **Rust** computational engine for signal processing, CCS Sleep Studio is inspired by the Python-based [ScoringHero](https://github.com/SvennoNito/ScoringHero) architecture. It operates without requiring Python, Conda, or MATLAB installations on end-user machines, delivering near-instant response times across massive multi-hour polysomnography recordings.
+Built using **Flutter** for a high-framerate 60+ FPS UI and a native **Rust** computational engine for signal processing, CCS Sleep Studio was inspired by the Python application [ScoringHero](https://github.com/SvennoNito/ScoringHero) by Sven Leach. It is written independently in Dart and Rust and can exchange scoring files with it. It operates without requiring Python, Conda, or MATLAB installations on end-user machines, delivering near-instant response times across massive multi-hour polysomnography recordings.
 
 ### Core Modules
 * **ScoringNidra**: Interactive sleep scoring and multi-channel PSG review module supporting EDF/EDF+, Brain Products (`.vhdr`/`.vmrk`), Nihon Kohden (`.eeg`/`.log`), EMBLA (`.ebm`/`.esrc`), Compumedics Orbit (`.orb`), EEGLAB (`.mat`), and Zurich (`.r09`/`.vis`).
-* **AutoscoreNidra**: Automated sleep scoring engine supporting 9 state-of-the-art ML/DL models with multi-montage consensus scoring, SleepGPT refinement, and single-channel support in both interactive and batch modes.
+* **AutoscoreNidra**: Automated sleep staging with YASA, multi-montage consensus, optional SleepGPT smoothing and an optional GSSC add-on, in both interactive and batch modes.
 * **PSG Polygraphy**: Automated clinical event detection adhering to AASM standards:
   - **Cardiac & Arrhythmia**: Pan-Tompkins QRS detection, Asystole, Bradycardia, Tachycardia, PVCs, PACs, Couplets, NSVT, SVT, Bigeminy/Trigeminy, and AFib.
   - **Respiratory / OSA**: Automated Apnea/Hypopnea detection, AHI, RDI, oxygen desaturations, and ODI.
@@ -104,7 +104,14 @@ Built using **Flutter** for a high-framerate 60+ FPS UI and a native **Rust** co
 
 ---
 
-## 🌟 What's New in Version 1.51.x (Latest: 1.51.1)
+## 🌟 What's New in Version 1.53.0
+
+* **Only redistributable models:** YASA and SleepGPT are bundled; GSSC is a separate AGPL-3.0 add-on; all other stagers were removed.
+* **SleepGPT is now optional and off by default**, with its weight limited to 0.2 (higher values collapsed the hypnogram to one stage).
+* **Exact YASA filters for spindles and slow waves.** Spindle results change slightly for every band except 12–15 Hz; see the [changelog](CHANGELOG.md).
+* **Warning for uncalibrated EEG** and an *experimental* label on automatic arousals.
+
+## 🌟 What's New in Version 1.51.x
 
 * **Explicit Statistical Model Selection (GLM vs LMM) & Accurate Labeling (v1.51.1):** Rigorously honors the user's choice of statistical approach across all outputs. When General Linear Model (GLM / ANOVA Type II) is chosen, all factors are fitted as fixed effects and accurately labeled as `One-Way ANOVA (GLM)`, `Two-Way Factorial ANOVA (GLM)`, or `Multi-Factor ANOVA (GLM)` across plot banners, live formula badges, HTML publishing reports, and exported PNG figures. For single-observation-per-subject metrics (including whole-night macroarchitecture), misleading "Repeated-Measures LMM" labels are eliminated, while Linear Mixed Models (LMM) with random subject intercepts are faithfully applied and calculated when within-subject repeated measures exist.
 * **Macroarchitecture Channel Selection & Auto-Deduplication (v1.51.0):** Prevents inflated observation counts ($n$) for hypnogram sleep architecture metrics (`N2_duration_min`, `W_duration`, `TST`, `WASO`, `SOL`, `Sleep_efficiency`, etc.) in multi-channel/regional master sheets. Users can now choose `Auto-Deduplicate (1 observation per recording)` or select a dedicated macro channel (e.g., `Central`, `Frontal`) to guarantee exact recording/subject counts without multi-channel row duplication.
@@ -220,7 +227,7 @@ CCS Sleep Studio provides native multi-format interoperability, allowing sleep r
 * **Batch Scoring Comparison**: Collate multiple scorer pairs into `Batch_Scoring_Comparison_Master_*.csv` with embedded App Version provenance.
 
 ### Signal Filtering & Preprocessing
-* Apply high-pass, low-pass, and notch filters independently to each channel using zero-phase Chebyshev Type 2 display filters without lagging epoch navigation.
+* Apply high-pass, low-pass, and notch filters independently to each channel using zero-phase Butterworth display filters without lagging epoch navigation.
 * **Cardiac QRS Subtraction**: Native Rust QRS-synchronous median template subtraction cleanly eliminates pulse/ECG artifacts from EEG channels without distorting delta waves or spindles.
 * **DBS Stimulus Artefact Removal**: High-frequency deep brain stimulation pulse suppression.
 * **Signal Downsampling & Anonymization**: Downsample sampling rates, crop time windows, and anonymize patient headers (Name, ID, Sex, DOB) across EDF, Nihon Kohden, Orbit, and EMBLA files.
@@ -232,18 +239,11 @@ CCS Sleep Studio provides native multi-format interoperability, allowing sleep r
 **AutoscoreNidra** provides automated machine-learning and deep-learning sleep scoring with live epoch progress:
 
 * **Multi-Montage Consensus Scoring**: Independently scores every selected EEG channel and clinically valid reference combination, combining probabilities into one robust consensus hypnogram.
-* **SleepGPT Sequence Refinement**: Applies a condition-agnostic sequence correction pass using temporal transition probabilities to eliminate implausible sleep transitions.
-* **9 Supported Staging Models** (all inference code is in Rust and MIT-licensed; only the YASA classifiers ship inside the installer, the other trained weights are optional **model packs** you install in the app after reading each pack's licence):
-  1. **YASA LightGBM Consensus**: Lightweight boosted tree stager (bundled, BSD-3-Clause classifiers).
-  2. **Offline U-Sleep Consensus** (experimental, model pack): Deep convolutional neural network inference.
-  3. **Luna POPS** (model pack, GPL edition only): Probabilistic Sleep Stager, ported to Rust.
-  4. **Greifswald Sleep Stage Classifier (GSSC)** (model pack, AGPL-3.0 weights): Clinical convolutional model.
-  5. **TinySleepNet** (model pack, non-commercial research terms): Lightweight temporal RNN stager.
-  6. **SeqSleepNet** (model pack): Sequence-to-sequence model.
-  7. **SleepTransformer** (model pack): Self-attention transformer stager.
-  8. **Dreamento**: Feature-engineered classifier (runs the YASA engine).
-  9. **SleepEEGpy**: Standard MNE/YASA scorer (runs the YASA engine).
-* **Model packs**: `analyse-nidra --model-packs` lists them; `analyse-nidra --install-model-pack <id> --accept-license` installs one into your user folder after verifying SHA-256 hashes. See [`docs/MODEL_LICENSING.md`](docs/MODEL_LICENSING.md). A model that is not installed reports which pack is missing; SleepGPT refinement is skipped with a warning if its pack is absent.
+* **YASA** (bundled, BSD-3-Clause): the default stager. The native Rust version gives the same stages as Python YASA 0.8.1.
+* **SleepGPT** (bundled, Apache-2.0; optional): smooths the stage sequence with a sleep language model. It reduces stage transitions but did not improve agreement with experts in our validation, so it is off by default.
+* **GSSC** (optional add-on, AGPL-3.0): the Greifswald Sleep Stage Classifier, distributed as a separate program that you install from **Manage model packs** after reading its licence. It is not part of this MIT-licensed application.
+* **Calibration check**: warns when the EEG amplitude in a file is implausible, because stagers depend on correct microvolt scaling.
+* Other published stagers (Luna POPS, TinySleepNet, SeqSleepNet, SleepTransformer, U-Sleep) are not included: their licences or missing weight permissions do not allow it. See [`docs/MODEL_LICENSING.md`](docs/MODEL_LICENSING.md).
 * **Batch AutoscoreNidra**: Queue dozens of recordings for sequential unattended scoring with live progress and automatic `.ccsscoring` generation.
 
 ---
@@ -276,7 +276,7 @@ CCS Sleep Studio includes an integrated statistical analysis suite written entir
 
 CCS Sleep Studio overcomes the main performance bottlenecks of standard Python-based visualization tools:
 
-1. **Hybrid Flutter + Rust FFI Pipeline**: Heavy mathematical operations (zero-phase Chebyshev/Butterworth filters, Welch periodograms, Morlet wavelets) are written in Rust, leveraging SIMD compiler optimizations and multi-threaded processing via `rayon`.
+1. **Hybrid Flutter + Rust FFI Pipeline**: Heavy mathematical operations (zero-phase Butterworth filters, Welch periodograms, Morlet wavelets) are written in Rust, leveraging SIMD compiler optimizations and multi-threaded processing via `rayon`.
 2. **Isolate-Based Background Worker**: Computations run off the main thread in background Dart **Isolates**, leaving the main interface to render at a locked 60+ FPS.
 3. **Zero-Copy Memory Access**: Transfers between Dart and Rust utilize direct pointers and `.asTypedList` buffer access to avoid slow copy loops.
    * *Benchmarks*: Night-wide spectrogram updates complete in just **19 ms**, and wavelet time-frequency updates finish in **113 ms**.
@@ -356,8 +356,8 @@ Load a recording from `SamplePSGData/Data/`, then import the corresponding file 
 | `G` | Toggle Epoch Time Grid (1s dashed / 5s solid lines) |
 | `Esc` | Clear selection / Exit channel solo mode |
 | `Ctrl+Alt+=` / `-` / `0` | Display Font Scaling (Zoom In / Zoom Out / Reset) |
-| `Ctrl+K` | Open K-Complex Detection (MT-KCD) |
-| `Ctrl+Shift+S` | Open Spindle Detection (MT-Spindle) |
+| `Ctrl+K` | Find K-complexes (experimental) |
+| `Ctrl+Shift+S` | Find spindles |
 | `Ctrl+C` | Open Settings/Configuration Dialog |
 | Double-click channel scale | **Solo Channel Mode** (isolate single channel) |
 | Right-click on signal | Context menu for markers, pattern search, and caliper |
@@ -419,14 +419,6 @@ iscc windows/installer.iss
 
 ## License
 
-CCS Sleep Studio is released under the [MIT License](LICENSE), **except** the optional Luna POPS sleep stager (`analyseNidra/src/staging/pops.rs` and its model pack), which is derived from [Luna](https://github.com/remnrem/luna-base) and is licensed **GPL-3.0**.
-
-| Edition / build | Contains POPS? | Licence of the distributed binary |
-| :--- | :--- | :--- |
-| Source tree (all files except the POPS component) | no | MIT |
-| Source build with `--no-default-features` (MIT-only) | no | MIT |
-| Default build and the **Full** installers | yes | GPL-3.0 (combined work; see [`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)) |
-
-**Trained model weights are not part of the MIT-licensed source.** Apart from the YASA classifiers, they are separate third-party works distributed as optional model packs under their own licences (some copyleft or non-commercial); see [`docs/MODEL_LICENSING.md`](docs/MODEL_LICENSING.md).
+CCS Sleep Studio is released under the [MIT License](LICENSE). The bundled staging models keep their own permissive licences: YASA (BSD-3-Clause) and SleepGPT (Apache-2.0). The optional GSSC stager is a separate program under AGPL-3.0 and is not part of this repository.
 
 See [`docs/LICENSING.md`](docs/LICENSING.md) for details and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for all third-party components.

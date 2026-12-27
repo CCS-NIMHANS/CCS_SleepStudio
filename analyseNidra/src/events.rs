@@ -1,19 +1,11 @@
 use crate::config::{SlowWaveConfig, SpindleConfig};
 use crate::pipeline::LoadedRecording;
-use crate::signal::{analytic_signal_padded, linear_detrend, mne_overlap_add};
+use crate::signal::{analytic_signal_padded, design_bandpass_fir_mne, linear_detrend, mne_overlap_add};
 use num_complex::Complex64;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
-
-#[derive(Deserialize)]
-struct DetectionFilters {
-    spindle_broad: Vec<f64>,
-    spindle_sigma: Vec<f64>,
-    slow_wave: Vec<f64>,
-    coupling_sigma: Vec<f64>,
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -400,32 +392,15 @@ fn channel_spindles(
     data: &[f64],
     stages: &[i8],
     sfreq: f64,
-    filters: &DetectionFilters,
     config: &SpindleConfig,
 ) -> Vec<SpindleEvent> {
-    let custom_broad = if (sfreq - 250.0).abs() > 0.01 {
-        Some(crate::signal::design_bandpass_fir(sfreq, 1.0, 30.0, 251))
-    } else {
-        None
-    };
-    let broad = if let Some(ref taps) = custom_broad {
-        mne_overlap_add(data, taps)
-    } else {
-        mne_overlap_add(data, &filters.spindle_broad)
-    };
-    let custom_sigma = if (sfreq - 250.0).abs() > 0.01
-        || (config.freq_min - 12.0).abs() > 0.01
-        || (config.freq_max - 16.0).abs() > 0.01
-    {
-        Some(crate::signal::design_bandpass_fir(sfreq, config.freq_min, config.freq_max, 251))
-    } else {
-        None
-    };
-    let sigma = if let Some(ref taps) = custom_sigma {
-        mne_overlap_add(data, taps)
-    } else {
-        mne_overlap_add(data, &filters.spindle_sigma)
-    };
+    // Same filters as YASA: 1-30 Hz broadband and the sigma band with 1.5 Hz
+    // transitions, designed for the bands actually requested.
+    let broad = mne_overlap_add(data, &design_bandpass_fir_mne(sfreq, 1.0, 30.0, None, None));
+    let sigma = mne_overlap_add(
+        data,
+        &design_bandpass_fir_mne(sfreq, config.freq_min, config.freq_max, Some(1.5), Some(1.5)),
+    );
     let relative_power = spindle_relative_power(&broad, sfreq, config.freq_min, config.freq_max);
     let moving_correlation = moving_values(&sigma, Some(&broad), sfreq, true);
     let moving_rms = moving_values(&sigma, None, sfreq, false);
@@ -611,34 +586,11 @@ fn channel_slow_waves(
     data: &[f64],
     stages: &[i8],
     sfreq: f64,
-    filters: &DetectionFilters,
     config: &SlowWaveConfig,
 ) -> Vec<SlowWaveEvent> {
-    let custom_sw = if (sfreq - 250.0).abs() > 0.01
-        || (config.freq_min - 0.3).abs() > 0.01
-        || (config.freq_max - 2.0).abs() > 0.01
-    {
-        Some(crate::signal::design_bandpass_fir(sfreq, config.freq_min, config.freq_max, 501))
-    } else {
-        None
-    };
-    let sw_taps = if let Some(ref taps) = custom_sw {
-        taps.as_slice()
-    } else {
-        filters.slow_wave.as_slice()
-    };
-    let filtered = mne_overlap_add(data, sw_taps);
-    let custom_sigma = if (sfreq - 250.0).abs() > 0.01 {
-        Some(crate::signal::design_bandpass_fir(sfreq, 12.0, 16.0, 251))
-    } else {
-        None
-    };
-    let sigma_taps = if let Some(ref taps) = custom_sigma {
-        taps.as_slice()
-    } else {
-        filters.coupling_sigma.as_slice()
-    };
-    let sigma = mne_overlap_add(data, sigma_taps);
+    let sw_taps = design_bandpass_fir_mne(sfreq, config.freq_min, config.freq_max, Some(0.2), Some(0.2));
+    let filtered = mne_overlap_add(data, &sw_taps);
+    let sigma = mne_overlap_add(data, &design_bandpass_fir_mne(sfreq, 12.0, 16.0, Some(1.5), Some(1.5)));
     let fft_size = next_fast_len(data.len());
     let phase = analytic_signal_padded(&filtered, fft_size)
         .into_iter()
@@ -649,7 +601,7 @@ fn channel_slow_waves(
         .map(|value| value.norm())
         .collect::<Vec<_>>();
     // Phase of the sigma envelope's slow-oscillation component (for the PLV).
-    let envelope_phase = analytic_signal_padded(&mne_overlap_add(&sigma_amplitude, sw_taps), fft_size)
+    let envelope_phase = analytic_signal_padded(&mne_overlap_add(&sigma_amplitude, &sw_taps), fft_size)
         .into_iter()
         .map(|value| value.arg())
         .collect::<Vec<_>>();
@@ -802,9 +754,6 @@ pub fn slow_waves_with_config(
     recording: &LoadedRecording,
     config: &SlowWaveConfig,
 ) -> SlowWaveResults {
-    let filters: DetectionFilters =
-        serde_json::from_str(include_str!("../assets/mne_fir_250hz.json"))
-            .expect("embedded MNE detection filters are valid");
     let channel_events = recording
         .edf
         .channels
@@ -818,7 +767,6 @@ pub fn slow_waves_with_config(
                 data,
                 &recording.sample_stages,
                 recording.edf.sfreq,
-                &filters,
                 config,
             )
         })
@@ -867,9 +815,6 @@ pub fn spindles_with_config(
     recording: &LoadedRecording,
     config: &SpindleConfig,
 ) -> SpindleResults {
-    let filters: DetectionFilters =
-        serde_json::from_str(include_str!("../assets/mne_fir_250hz.json"))
-            .expect("embedded MNE detection filters are valid");
     let channel_events = recording
         .edf
         .channels
@@ -883,7 +828,6 @@ pub fn spindles_with_config(
                 data,
                 &recording.sample_stages,
                 recording.edf.sfreq,
-                &filters,
                 config,
             )
         })

@@ -104,7 +104,8 @@ fn default_sw_freq_min() -> f64 {
 }
 
 fn default_sw_freq_max() -> f64 {
-    2.0
+    // YASA default; earlier releases displayed 2.0 but always filtered at 1.5 Hz.
+    1.5
 }
 
 fn default_sw_min_ptp() -> f64 {
