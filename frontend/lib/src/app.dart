@@ -4383,11 +4383,14 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         : eeg.channelLabels;
     final eegLabels = allLabels.where((label) {
       final modality = detectChannelModality(label);
-      return modality == ChannelModality.eeg ||
-          label.toUpperCase().contains('A1') ||
-          label.toUpperCase().contains('A2') ||
-          label.toUpperCase().contains('M1') ||
-          label.toUpperCase().contains('M2');
+      if (modality == ChannelModality.eeg) return true;
+      if (modality == ChannelModality.eog ||
+          modality == ChannelModality.emg ||
+          modality == ChannelModality.ecg) {
+        return false;
+      }
+      final root = cleanChannelLabel(label).toUpperCase();
+      return root == 'A1' || root == 'A2' || root == 'M1' || root == 'M2';
     }).toList();
 
     showDialog(
@@ -4400,18 +4403,48 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
         initialDetectKComplexes: initialKComplexes,
         onRun: (settings) async {
           bool progressShowing = true;
+          final progressText = ValueNotifier<String>(
+            'Starting sleep event detection…',
+          );
+          BuildContext? progressDialogContext;
+          void dismissProgress() {
+            if (!progressShowing) return;
+            progressShowing = false;
+            if (progressDialogContext != null &&
+                progressDialogContext!.mounted) {
+              Navigator.of(progressDialogContext!).pop();
+            } else if (mounted) {
+              Navigator.of(context).pop();
+            }
+          }
+
           showDialog(
             context: context,
             barrierDismissible: false,
-            builder: (context) => const AlertDialog(
-              content: Row(
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(width: 20),
-                  Text('Running unified sleep event detection…'),
-                ],
-              ),
-            ),
+            builder: (dialogCtx) {
+              progressDialogContext = dialogCtx;
+              return AlertDialog(
+                content: SizedBox(
+                  width: 380,
+                  child: Row(
+                    children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: ValueListenableBuilder<String>(
+                          valueListenable: progressText,
+                          builder: (_, msg, _) => Text(
+                            msg,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           );
 
           Directory? tempDir;
@@ -4427,6 +4460,8 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
 
             final newEvents = <ScoredEvent>[];
             if (detectSpindles || detectSlowWaves) {
+              progressText.value =
+                  'Running YASA ${[if (detectSpindles) 'Spindle', if (detectSlowWaves) 'Slow Wave'].join(' & ')} detection…';
               await autoSaveScoring(
                 path,
                 v.stages,
@@ -4464,16 +4499,40 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                 config: _config,
               );
 
-              final result = await Process.run(executable, args);
-              if (result.exitCode != 0) {
-                final err = result.stderr.toString();
+              final proc = await Process.start(executable, args);
+              final stderrBuffer = StringBuffer();
+              final stdoutDone = const Utf8Decoder(allowMalformed: true)
+                  .bind(proc.stdout)
+                  .transform(const LineSplitter())
+                  .listen((line) {
+                    final trimmed = line.trim();
+                    if (trimmed.isNotEmpty &&
+                        !line.startsWith(' ') &&
+                        !line.startsWith('\t')) {
+                      progressText.value = trimmed;
+                    }
+                  })
+                  .asFuture<void>();
+              final stderrDone = const Utf8Decoder(allowMalformed: true)
+                  .bind(proc.stderr)
+                  .transform(const LineSplitter())
+                  .listen((line) {
+                    stderrBuffer.writeln(line);
+                  })
+                  .asFuture<void>();
+              final exitCode = await proc.exitCode;
+              await Future.wait([stdoutDone, stderrDone]);
+              if (exitCode != 0) {
+                final err = stderrBuffer.toString().trim();
                 throw Exception(
                   err.isNotEmpty
                       ? err
-                      : 'AnalyseNidra exited with code ${result.exitCode}',
+                      : 'AnalyseNidra exited with code $exitCode',
                 );
               }
 
+              progressText.value =
+                  'Loading detected spindle / slow-wave events…';
               final edfBase = _sidecarPath(edfPath, '');
               consolidateLegacySidecarsSync(
                 path,
@@ -4511,11 +4570,15 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                 ])
                   if (e.digit == 7 || e.label.startsWith('SlowWave')) e,
               ];
-              for (final ch in channels) {
+              for (var idx = 0; idx < channels.length; idx++) {
+                final ch = channels[idx];
+                progressText.value =
+                    'Detecting K-Complexes on $ch (${idx + 1}/${channels.length})…';
                 final rawSig = _getChannelSignal(eeg, ch);
                 if (rawSig == null) continue;
+                final alreadyBipolar = ch.contains('-') || ch.contains(':');
                 List<double> sig = rawSig;
-                if (refSignals.isNotEmpty) {
+                if (refSignals.isNotEmpty && !alreadyBipolar) {
                   final n = rawSig.length;
                   final deriv = List<double>.filled(n, 0.0);
                   for (var i = 0; i < n; i++) {
@@ -4566,10 +4629,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               }
             }
 
-            if (progressShowing && mounted) {
-              Navigator.of(context).pop();
-              progressShowing = false;
-            }
+            dismissProgress();
 
             // Only events written by a detector are replaced. Markers placed by
             // hand can carry the same name ("K-Complex", "Spindle") and stay.
@@ -4604,10 +4664,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               );
             }
           } catch (e) {
-            if (progressShowing && mounted) {
-              Navigator.of(context).pop();
-              progressShowing = false;
-            }
+            dismissProgress();
             if (mounted) {
               showDialog(
                 context: context,
@@ -4626,6 +4683,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               );
             }
           } finally {
+            progressText.dispose();
             if (tempDir != null) {
               try {
                 await tempDir.delete(recursive: true);
@@ -12869,7 +12927,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
       if (_viewport != null) {
         _viewport = _viewport!.copyWith(eegPanelTimeUnit: newUnit);
       }
-      _status = 'Hypnogram & status bar time unit set to $newUnit';
+      _status = 'Time unit set to $newUnit';
     });
     if (_activePath != null) {
       unawaited(saveAutoConfig(_activePath!, _config));

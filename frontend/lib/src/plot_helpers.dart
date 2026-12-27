@@ -216,6 +216,40 @@ String timeLabel(int second, String unit, DateTime? recordingStart) {
   }
 }
 
+/// Compact recording-time label for waveform x-axis ticks in the chosen [unit].
+String waveformTimeLabel(int second, String unit, DateTime? recordingStart) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  final sTotal = second < 0 ? 0 : second;
+  switch (unit) {
+    case 'Clock time':
+      if (recordingStart != null) {
+        final t = recordingStart.add(Duration(seconds: sTotal));
+        return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+      }
+      final h = sTotal ~/ 3600;
+      final m = (sTotal % 3600) ~/ 60;
+      final s = sTotal % 60;
+      return '${two(h)}:${two(m)}:${two(s)}';
+    case 'Seconds':
+      return '$sTotal s';
+    case 'Minutes':
+      final m = sTotal ~/ 60;
+      final s = sTotal % 60;
+      return s == 0 ? '${m}m' : '${m}m ${two(s)}s';
+    default:
+      final h = sTotal ~/ 3600;
+      final m = (sTotal % 3600) ~/ 60;
+      final s = sTotal % 60;
+      if (h > 0) {
+        return s == 0 ? '${h}h ${two(m)}m' : '${h}h ${two(m)}m ${two(s)}s';
+      }
+      if (m > 0) {
+        return s == 0 ? '${m}m' : '${m}m ${two(s)}s';
+      }
+      return '${s}s';
+  }
+}
+
 /// Round numbers from [low] to [high], about [count] of them.
 List<double> roundMarks(double low, double high, {int count = 5}) {
   if (!(high > low)) return [low];

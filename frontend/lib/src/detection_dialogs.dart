@@ -393,7 +393,7 @@ class _AnalyseNidraDetectionDialogState
               prominence: (double.tryParse(_kcPromCtrl.text.trim()) ?? 2.0).clamp(0.0, 10.0),
               isolationSeconds: (double.tryParse(_kcIsoCtrl.text.trim()) ?? 1.0).clamp(0.0, 10.0),
             );
-            widget.onRun({
+            final settings = {
               'channels': _selectedChannels.toList(),
               'references': refs,
               'detectSpindles': _detectSpindles,
@@ -402,8 +402,11 @@ class _AnalyseNidraDetectionDialogState
               'kComplexRules': kcRules,
               'excludeSlowWaveOverlap': _excludeSlowWaveOverlap,
               'replaceExisting': _replaceExisting,
-            });
+            };
             Navigator.of(context).pop();
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              widget.onRun(settings);
+            });
           },
           child: const Text('Run Detection'),
         ),

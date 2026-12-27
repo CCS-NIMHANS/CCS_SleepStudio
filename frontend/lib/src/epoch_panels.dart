@@ -251,7 +251,12 @@ class WaveletPainter extends CustomPainter {
       drawDashes(canvas, Offset(plot.left, y), Offset(plot.right, y), line, dash: 4);
       drawLabel(canvas, '${hz % 1 == 0 ? hz.toInt() : hz} Hz', Offset(plot.left - 6, y), anchor: TextAnchor.right);
     }
-    time.drawAxis(canvas, plot.bottom, unit: 'Seconds');
+    time.drawAxis(
+      canvas,
+      plot.bottom,
+      unit: viewport.eegPanelTimeUnit,
+      recordingStart: viewport.recordingStartTime,
+    );
     drawBadge(
       canvas,
       panelChannel(
@@ -320,7 +325,7 @@ class SignalPainter extends CustomPainter {
     );
     canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
     if (viewport.currentStage != SleepStage.unknown) _stageMarks(canvas, plot, time);
-    if (viewport.showTimeGrid) _secondLines(canvas, plot, time);
+    _secondLines(canvas, plot, time);
     _guides(canvas, plot, lane, names.length);
     canvas
       ..save()
@@ -385,8 +390,9 @@ class SignalPainter extends CustomPainter {
     text.paint(canvas, tab.topLeft + const Offset(5, 1));
   }
 
-  /// A line per second, stronger and numbered every five seconds. In windows
-  /// longer than an epoch the epoch borders are drawn by the overlay.
+  /// A line per second (when grid is enabled), stronger and numbered at
+  /// collision-free intervals using the selected time unit. In windows longer
+  /// than an epoch the epoch borders are drawn by the overlay.
   void _secondLines(Canvas canvas, Rect plot, TimeSpan time) {
     final wide = _windowSeconds > 40.5;
     final fine = Paint()..color = const Color(0x0A000000);
@@ -396,16 +402,31 @@ class SignalPainter extends CustomPainter {
       color: Colors.black45,
       fontWeight: FontWeight.w600,
     );
-    for (var s = time.start.ceil(); s <= time.end; s++) {
-      final inEpoch = s % viewport.epochSeconds;
-      if (wide && inEpoch == 0) continue;
+    final labelStep = const [5, 10, 15, 30, 60, 120, 300, 600].firstWhere(
+      (step) => (step / time.seconds) * plot.width >= 64.0,
+      orElse: () => 600,
+    );
+    final gridStep = wide ? math.max(5, labelStep) : 5;
+    final drawFine = plot.width / _windowSeconds >= 4.0;
+    for (var s = time.start.ceil(); s <= time.end.floor(); s++) {
       final x = time.x(s.toDouble());
-      if (s % 5 != 0) {
-        canvas.drawLine(Offset(x, plot.top), Offset(x, plot.bottom), fine);
-        continue;
+      if (viewport.showTimeGrid) {
+        if (s % gridStep == 0) {
+          if (!(wide && s % viewport.epochSeconds == 0)) {
+            drawDashes(canvas, Offset(x, plot.top), Offset(x, plot.bottom), strong, dash: 4, gap: 3);
+          }
+        } else if (drawFine) {
+          canvas.drawLine(Offset(x, plot.top), Offset(x, plot.bottom), fine);
+        }
       }
-      drawDashes(canvas, Offset(x, plot.top), Offset(x, plot.bottom), strong, dash: 4, gap: 3);
-      drawLabel(canvas, '$inEpoch s', Offset(x, plot.bottom - 8), style: style, anchor: TextAnchor.centre);
+      if (s >= 0 && s % labelStep == 0 && x >= plot.left + 18 && x <= plot.right - 18) {
+        final text = waveformTimeLabel(
+          s,
+          viewport.eegPanelTimeUnit,
+          viewport.recordingStartTime,
+        );
+        drawLabel(canvas, text, Offset(x, plot.bottom - 8), style: style, anchor: TextAnchor.centre);
+      }
     }
   }
 
