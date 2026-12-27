@@ -98,4 +98,47 @@ void main() {
     expect(request!.stages, {SleepStage.n2});
     expect(request!.spindle.minSeconds, 0.4);
   });
+
+  test('replacing earlier detections keeps markers placed by hand', () {
+    ScoredEvent event(String label, {String type = 'Event', int digit = 11}) =>
+        ScoredEvent(digit: digit, key: 'F$digit', label: label, startSec: 10, endSec: 11, type: type);
+
+    // Names used by the marker keys, and imported markers.
+    for (final name in ['Spindle', 'SlowWave', 'K-Complex']) {
+      expect(isDetectedEvent(event(name), name), isFalse);
+      expect(isDetectedEvent(event(name, digit: 8), name), isFalse);
+      expect(isDetectedEvent(event('$name (C4)', type: 'Nihon Kohden Log'), name), isFalse);
+    }
+    // Written by a detector.
+    expect(isDetectedEvent(event('K-Complex (C4)', type: 'K-Complex Detector'), 'K-Complex'), isTrue);
+    expect(isDetectedEvent(event('K-complex', type: 'Quick detector: K-complex'), 'K-Complex'), isTrue);
+    expect(isDetectedEvent(event('Spindle (C4)', type: 'AnalyseNidra Spindle'), 'Spindle'), isTrue);
+    expect(isDetectedEvent(event('SlowWave (O2-M1 78µV)', type: 'AnalyseNidra SlowWave'), 'SlowWave'), isTrue);
+    // Older files did not store the type.
+    expect(isDetectedEvent(event('Spindle (C4)'), 'Spindle'), isTrue);
+    // Only the requested kind is replaced.
+    expect(isDetectedEvent(event('Spindle (C4)', type: 'AnalyseNidra Spindle'), 'K-Complex'), isFalse);
+  });
+
+  test('overlapping events join only when number and name agree', () {
+    ScoredEvent event(int digit, String label, double from, double to) =>
+        ScoredEvent(digit: digit, key: 'F$digit', label: label, startSec: from, endSec: to);
+
+    final merged = mergeScoredEvents([
+      event(1, 'K-Complex (C4)', 10, 11),
+      event(1, 'Arousal', 10.5, 16),
+      event(1, 'K-Complex (C3)', 10.8, 11.5),
+      event(7, 'SlowWave (F3)', 20, 21),
+      event(7, 'Leg Movement', 20.5, 23),
+    ]);
+    expect(
+      [for (final e in merged) (e.label, e.startSec, e.endSec)],
+      [
+        ('Arousal', 10.5, 16.0),
+        ('K-Complex (C4)', 10.0, 11.5),
+        ('Leg Movement', 20.5, 23.0),
+        ('SlowWave (F3)', 20.0, 21.0),
+      ],
+    );
+  });
 }

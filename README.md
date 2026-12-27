@@ -356,8 +356,8 @@ Load a recording from `SamplePSGData/Data/`, then import the corresponding file 
 | `G` | Toggle Epoch Time Grid (1s dashed / 5s solid lines) |
 | `Esc` | Clear selection / Exit channel solo mode |
 | `Ctrl+Alt+=` / `-` / `0` | Display Font Scaling (Zoom In / Zoom Out / Reset) |
-| `Ctrl+K` | Find K-complexes (experimental) |
-| `Ctrl+Shift+S` | Find spindles |
+| `Ctrl+K` | Detect K-complexes (experimental) |
+| `Ctrl+Shift+S` | Detect spindles and slow waves |
 | `Ctrl+C` | Open Settings/Configuration Dialog |
 | Double-click channel scale | **Solo Channel Mode** (isolate single channel) |
 | Right-click on signal | Context menu for markers, pattern search, and caliper |

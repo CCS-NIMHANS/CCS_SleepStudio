@@ -213,6 +213,42 @@ String markerGroupName(String rawLabel) {
   return stripped.isEmpty ? trimmed : stripped;
 }
 
+/// Joins overlapping events of the same kind, ordered by marker number and time.
+///
+/// Two events are the same kind only if both the number and the name agree:
+/// detectors share numbers with other markers (a detected K-complex and an
+/// arousal are both 1), and one must never absorb the other.
+List<ScoredEvent> mergeScoredEvents(List<ScoredEvent> events) {
+  final kinds = <(int, String), List<ScoredEvent>>{};
+  for (final e in events) {
+    kinds.putIfAbsent((e.digit, markerGroupName(e.label)), () => []).add(e);
+  }
+  final order = kinds.keys.toList()
+    ..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+  final merged = <ScoredEvent>[];
+  for (final kind in order) {
+    ScoredEvent? open;
+    for (final e in kinds[kind]!..sort((a, b) => a.startSec.compareTo(b.startSec))) {
+      if (open == null || e.startSec > open.endSec) {
+        if (open != null) merged.add(open);
+        open = e;
+      } else if (e.endSec > open.endSec) {
+        open = ScoredEvent(
+          digit: open.digit,
+          key: open.key,
+          label: open.label,
+          type: open.type,
+          channel: open.channel,
+          startSec: open.startSec,
+          endSec: e.endSec,
+        );
+      }
+    }
+    if (open != null) merged.add(open);
+  }
+  return merged;
+}
+
 /// Returns true if [event] or its [markerGroupName] is in [disabledLabels].
 bool isMarkerDisabled(ScoredEvent event, Set<String> disabledLabels) {
   if (disabledLabels.isEmpty) return false;

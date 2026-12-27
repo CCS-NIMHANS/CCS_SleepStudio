@@ -18,7 +18,9 @@ All notable changes to **CCS Sleep Studio** are documented in this file.
     - Display filters are now Butterworth and 3 dB down at the frequency you enter. The earlier filters removed clearly more than that (the 0.3 Hz high-pass also weakened slow waves). Analyses are not affected.
     - The wavelet map is in the same units as the night's baseline, with sharper frequency resolution for spindles. The spectrum's "1/f Removed" now subtracts a fitted 1/f line, in dB.
     - New stage colours that remain distinct with common colour-vision deficiencies.
-    - "Find spindles" (criteria of YASA) and "Find K-complexes" (experimental) replace the MT-Spindle and MT-KCD detectors. Events found earlier stay in their files.
+    - One dialog now detects spindles, slow waves and K-complexes (`Ctrl+Shift+S`, or `Ctrl+K` for K-complexes). Spindles and slow waves use the same YASA-compatible engine as the batch analysis. K-complex detection is experimental and does not reproduce the former MT-KCD detector. MT-Spindle is removed. Events found earlier stay in their files unless you choose to replace them.
+    - Replacing earlier detections never removes markers placed by hand. Overlapping events are joined only if they have the same name.
+    - The epoch spectrum can use Welch or multitaper estimation, average several channels, follow the selected window, and be smoothed. Right-click the spectrum to change this.
     - Scoring files now keep the channel and type of each event. Exported text files mark unscored epochs as "Uns" instead of writing them as Wake.
 *   **Warnings and labels:** the engine warns when EEG amplitude looks uncalibrated; automatic arousals are labelled experimental in the app and reports.
 *   `analyse-nidra --version` now reports the application version.

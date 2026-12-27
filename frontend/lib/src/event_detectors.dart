@@ -12,6 +12,7 @@
 
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'models.dart';
 
 import 'iir_filters.dart';
 
@@ -215,4 +216,24 @@ double _range(Float64List x, int from, int to) {
     high = math.max(high, x[i]);
   }
   return high - low;
+}
+
+/// Whether [event] was written by one of the app's detectors for [name]
+/// ("Spindle", "SlowWave" or "K-Complex"), not placed or imported by a person.
+///
+/// Detectors add details in brackets, as in "K-Complex (C4)". Files from older
+/// versions have only that label to go by, because they did not store the type.
+bool isDetectedEvent(ScoredEvent event, String name) {
+  final label = event.label.toLowerCase();
+  final wanted = name.toLowerCase();
+  if (!label.startsWith(wanted)) return false;
+  final type = event.type.toLowerCase();
+  if (type == 'k-complex detector' ||
+      type.startsWith('quick detector') ||
+      type.contains('analysenidra')) {
+    return true;
+  }
+  return (type == 'event' || type == wanted) &&
+      label.startsWith('$wanted (') &&
+      label.endsWith(')');
 }

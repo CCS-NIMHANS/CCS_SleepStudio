@@ -1597,32 +1597,8 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
   }
 
   /// Joins overlapping events of the same kind; the first one's details stay.
-  List<ScoredEvent> _mergeScoredEvents(List<ScoredEvent> events) {
-    final byKind = <int, List<ScoredEvent>>{};
-    for (final e in events) {
-      byKind.putIfAbsent(e.digit, () => []).add(e);
-    }
-    return [
-      for (final digit in byKind.keys.toList()..sort())
-        ...(byKind[digit]!..sort((a, b) => a.startSec.compareTo(b.startSec)))
-            .fold<List<ScoredEvent>>([], (joined, e) {
-          final open = joined.lastOrNull;
-          if (open == null || e.startSec > open.endSec) return joined..add(e);
-          if (e.endSec > open.endSec) {
-            joined.last = ScoredEvent(
-              digit: open.digit,
-              key: open.key,
-              label: open.label,
-              type: open.type,
-              channel: open.channel,
-              startSec: open.startSec,
-              endSec: e.endSec,
-            );
-          }
-          return joined;
-        }),
-    ];
-  }
+  List<ScoredEvent> _mergeScoredEvents(List<ScoredEvent> events) =>
+      mergeScoredEvents(events);
 
   String _eventLabel(int digit) {
     final custom = _config.customEventNames[digit]?.trim();
@@ -4595,28 +4571,12 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
               progressShowing = false;
             }
 
-            bool isPriorAutoEvent(ScoredEvent e) {
-              final t = e.type;
-              final l = e.label;
-              if (detectSpindles &&
-                  (t.contains('AnalyseNidra') ||
-                      t == 'Quick detector: Spindle' ||
-                      (l.startsWith('Spindle') &&
-                          (e.digit == 8 || t.startsWith('Quick detector'))))) {
-                if (l.startsWith('Spindle')) return true;
-              }
-              if (detectSlowWaves &&
-                  (l.startsWith('SlowWave') || t == 'SlowWave')) {
-                return true;
-              }
-              if (detectKComplexes &&
-                  (t == 'K-Complex Detector' ||
-                      t == 'Quick detector: K-complex' ||
-                      l.startsWith('K-Complex'))) {
-                return true;
-              }
-              return false;
-            }
+            // Only events written by a detector are replaced. Markers placed by
+            // hand can carry the same name ("K-Complex", "Spindle") and stay.
+            bool isPriorAutoEvent(ScoredEvent e) =>
+                (detectSpindles && isDetectedEvent(e, 'Spindle')) ||
+                (detectSlowWaves && isDetectedEvent(e, 'SlowWave')) ||
+                (detectKComplexes && isDetectedEvent(e, 'K-Complex'));
 
             final baseEvents = replaceExisting
                 ? v.scoredEvents.where((e) => !isPriorAutoEvent(e)).toList()
