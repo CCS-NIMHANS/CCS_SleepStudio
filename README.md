@@ -18,6 +18,7 @@
   <a href="https://github.com/CCS-NIMHANS/CCS_SleepStudio/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/CCS-NIMHANS/CCS_SleepStudio?style=for-the-badge&color=2563eb&label=RELEASE"></a>
   <a href="https://github.com/CCS-NIMHANS/CCS_SleepStudio/actions/workflows/build.yml"><img alt="Desktop build" src="https://img.shields.io/github/actions/workflow/status/CCS-NIMHANS/CCS_SleepStudio/build.yml?style=for-the-badge&label=BUILD"></a>
   <a href="https://github.com/CCS-NIMHANS/CCS_SleepStudio/releases"><img alt="Unique Downloads" src="https://img.shields.io/github/downloads/CCS-NIMHANS/CCS_SleepStudio/total?style=for-the-badge&color=16a34a&label=UNIQUE%20DOWNLOADS"></a>
+  <a href="https://doi.org/10.5281/zenodo.25723274"><img alt="DOI" src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25723274-2563eb?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -59,23 +60,11 @@ Pre-built standalone desktop installers and application bundles are published th
 
 > 📦 **All Releases & Checksums:** View all published packages and assets on the **[GitHub Releases Page](https://github.com/CCS-NIMHANS/CCS_SleepStudio/releases/latest)**.  
 > 🐧 **Automated Linux Workstations:** For one-line multi-user server installation, see [Quick Install for Linux](#-quick-install-for-linux-servers--multi-user-workstations).  
-> 🔐 **Windows Code Signing:** Free Windows code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (see [Code Signing Policy](CODE_SIGNING_POLICY.md)).
+> 🔐 **Windows:** the installers are not code-signed yet. If SmartScreen shows "Windows protected your PC", click **More info**, then **Run anyway** (see [Code Signing Policy](CODE_SIGNING_POLICY.md)).
 
-#### 🍏 First-Time Launch for macOS Users (Gatekeeper Setup)
+#### 🍏 macOS
 
-When extracting `CCSSleepStudio-macos.zip` (or the Lite zip), macOS extracts **`CCS Sleep Studio.app`** into your `~/Downloads` folder. Because development builds are ad-hoc signed, macOS Gatekeeper blocks opening them by default.
-
-To enable the app, run the following in **Terminal**:
-
-```sh
-# 1. Clear Gatekeeper quarantine on the downloaded app:
-xattr -rd com.apple.quarantine ~/Downloads/CCS\ Sleep\ Studio.app
-
-# 2. Move to Applications folder:
-mv ~/Downloads/CCS\ Sleep\ Studio.app /Applications/
-```
-
-> **Tip (Finder alternative):** In Finder, **Right-click (or Control-click)** `CCS Sleep Studio.app` → select **Open** → click **Open** on the security confirmation prompt. You only need to do this once.
+The app is signed and notarized by Apple. Unzip it, drag **`CCS Sleep Studio.app`** into **Applications** and open it. macOS asks once whether to open an app downloaded from the internet.
 
 <p align="center">
   <img src="screenshots/sleep_workflow_demo.gif" width="900" alt="CCS Sleep Studio 6-Step Sleep EEG Workflow Demo">
@@ -414,6 +403,14 @@ iscc windows/installer.iss
   *Department of Neurophysiology*,  
   **National Institute of Mental Health and Neurosciences (NIMHANS)**, Bengaluru, India.  
   *Advancing scientific inquiry and clinical methodologies in sleep medicine, neurophysiology, consciousness states, and computational neuroscience.*
+
+---
+
+## How to cite
+
+Please cite the archived software: Sasidharan A, Venugopal RG, Naaz S, Hussain AS, Chowdury P, Nagendra RP. *CCS Sleep Studio*. Zenodo. https://doi.org/10.5281/zenodo.25723274
+
+This DOI always leads to the newest version. Version 1.53.0 is https://doi.org/10.5281/zenodo.25723275. See also [`CITATION.cff`](CITATION.cff).
 
 ---
 

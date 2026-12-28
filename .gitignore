@@ -54,10 +54,12 @@ release_check.log
 
 # Licence texts must be tracked
 !LICENSES/*.txt
+!scripts/licences/*.txt
 
 # Only models we may redistribute under MIT-compatible terms are tracked:
 # YASA (BSD-3-Clause) and SleepGPT (Apache-2.0)
 analyseNidra/assets/models/*
+!analyseNidra/assets/models/THIRD_PARTY_LICENSES.txt
 !analyseNidra/assets/models/yasa/
 !analyseNidra/assets/models/sleepgpt/
 # Build caches

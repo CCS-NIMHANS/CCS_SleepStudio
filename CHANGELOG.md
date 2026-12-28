@@ -4,6 +4,11 @@ All notable changes to **CCS Sleep Studio** are documented in this file.
 
 ---
 
+## [Unreleased]
+*   **Licence texts are now installed with the app** (`THIRD_PARTY_LICENSES.txt` in the models folder). The 1.53.0 installers contain the YASA models without the text of their BSD licence.
+*   The Linux RPM states the MIT licence. In 1.53.0 it wrongly said "Proprietary".
+*   Added the Zenodo DOI and corrected the installation notes for macOS and Windows.
+
 ## [1.53.0]
 *   **Important fix: saved markers were lost when a recording was reopened.** Earlier versions (seen in 1.52.12, probably since 1.7.0) wrote markers correctly into the scoring file but could not read them back in the viewer. The next save, or running an analysis, then overwrote them. Sleep stages were not affected.
     - All markers, including point markers, now keep their name, time, channel and number. Tests cover saving and reopening.

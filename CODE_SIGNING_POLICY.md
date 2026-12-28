@@ -2,6 +2,8 @@
 
 This policy documents how official binary releases of **CCS Sleep Studio** (`https://github.com/CCS-NIMHANS/CCS_SleepStudio`) are built, verified, and code-signed for distribution under the **MIT License** ([LICENSE](LICENSE)).
 
+> **Current status:** the macOS apps are signed and notarized. The Windows installers of version 1.53.0 are **not** signed yet; the SignPath steps below are prepared but not active.
+
 ## Attribution
 
 > Free code signing provided by SignPath.io, certificate by SignPath Foundation.

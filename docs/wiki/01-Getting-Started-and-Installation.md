@@ -20,28 +20,15 @@ From the [GitHub Releases Page](https://github.com/CCS-NIMHANS/CCS_SleepStudio/r
 
 ## 🍏 macOS Installation Guide
 
-Because development packages are self-distributed outside the Mac App Store, macOS Gatekeeper security will check the downloaded application.
+The app is signed and notarized by Apple.
 
 ### Step 1: Download & Unzip
 1. Download `CCSSleepStudio-macos.zip`.
 2. Double-click to unzip it in your `Downloads` folder. You will see **`CCS Sleep Studio.app`**.
 3. Drag **`CCS Sleep Studio.app`** into your `/Applications` folder.
 
-### Step 2: First-Time Launch (Bypassing Gatekeeper)
-If macOS says *"CCS Sleep Studio cannot be opened because the developer cannot be verified"*:
-
-#### Option A: Quick Right-Click (Easiest)
-1. Open **Finder** and go to **Applications**.
-2. **Right-click (or Control-click)** `CCS Sleep Studio.app`.
-3. Select **Open** from the menu.
-4. When the confirmation prompt appears, click **Open**.
-5. *You only have to do this once!* Future launches will open normally with a standard double-click.
-
-#### Option B: Terminal Command
-Open **Terminal** and paste:
-```bash
-xattr -rd com.apple.quarantine /Applications/CCS\ Sleep\ Studio.app
-```
+### Step 2: First Launch
+Open the app. macOS asks once whether to open an app downloaded from the internet: click **Open**.
 
 ---
 

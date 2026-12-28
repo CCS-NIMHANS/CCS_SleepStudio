@@ -1,6 +1,6 @@
 # Third-party notices
 
-CCS Sleep Studio itself is released under the [MIT licence](LICENSE). It builds on, ports, re-implements, or bundles the third-party open-source work listed below.
+CCS Sleep Studio itself is released under the [MIT licence](LICENSE). It builds on, ports, re-implements, or bundles the third-party open-source work listed below. The full licence texts are in [`THIRD_PARTY_LICENSES.txt`](analyseNidra/assets/models/THIRD_PARTY_LICENSES.txt), which is also installed with the app.
 
 ## Ported Algorithms and Code
 

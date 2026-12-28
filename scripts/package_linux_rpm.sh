@@ -89,7 +89,7 @@ Name:           $package_name
 Version:        $version
 Release:        1%{?dist}
 Summary:        $description
-License:        Proprietary
+License:        MIT
 URL:            https://github.com/CCS-NIMHANS/CCS_SleepStudio
 BuildArch:      x86_64
 Requires:       gtk3, glibc, libstdc++, xz-libs, mpv-libs

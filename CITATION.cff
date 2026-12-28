@@ -4,7 +4,8 @@ type: software
 title: "CCS Sleep Studio"
 abstract: "A cross-platform desktop suite for sleep EEG visualisation, manual scoring, automated sleep staging and quantitative polysomnographic analysis."
 version: 1.53.0
-date-released: 2026-12-26
+date-released: 2026-12-28
+doi: 10.5281/zenodo.25723274
 license: MIT
 repository-code: "https://github.com/CCS-NIMHANS/CCS_SleepStudio"
 url: "https://github.com/CCS-NIMHANS/CCS_SleepStudio"
