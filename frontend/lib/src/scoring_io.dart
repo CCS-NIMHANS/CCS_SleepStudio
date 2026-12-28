@@ -1,6 +1,7 @@
 // Opening, finding and saving scoring files. The text formats themselves are
 // in hypnogram_formats.dart.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -18,11 +19,12 @@ import 'hypnogram_formats.dart';
 
 /// Writes the scoring next to the recording.
 /// If [activePath] is null (demo mode), no file is written.
+/// [events] is required on purpose: leaving it out would erase the saved markers.
 Future<void> autoSaveScoring(
   String? activePath,
   List<SleepStage> stages,
   int epochSeconds, {
-  List<ScoredEvent> events = const [],
+  required List<ScoredEvent> events,
   List<bool>? stagesUncertain,
   List<double?>? stagesConfidence,
   List<Map<SleepStage, double>>? stageProbabilities,
@@ -307,12 +309,11 @@ Future<void> saveAutoConfig(String activePath, AppConfig config) async {
 String _jsonPathForEdf(String edfPath) {
   final dotIdx = edfPath.lastIndexOf('.');
   final base = dotIdx >= 0 ? edfPath.substring(0, dotIdx) : edfPath;
-  // If an existing legacy _scoring.json exists, keep saving to it, otherwise save to .ccsscoring
-  final legacyPath = '${base}_scoring.json';
-  if (File(legacyPath).existsSync()) {
-    return legacyPath;
-  }
-  return '$base.ccsscoring';
+  // Save to the file that is read when the recording is opened: .ccsscoring
+  // first, then a legacy _scoring.json.
+  final current = '$base.ccsscoring';
+  final legacy = '${base}_scoring.json';
+  return !File(current).existsSync() && File(legacy).existsSync() ? legacy : current;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -329,15 +330,30 @@ Future<void> _writeJsonScoring(
   List<double?>? stagesConfidence,
   List<Map<SleepStage, double>>? stageProbabilities,
 }) async {
-  await File(path).writeAsString(encodeScoringJson(
+  final text = encodeScoringJson(
     stages,
     epochSeconds,
     events: events,
     uncertain: stagesUncertain,
     confidence: stagesConfidence,
     probabilities: stageProbabilities,
-  ));
+  );
+  // Every key press saves. Two saves of one file must not run at the same time,
+  // or their contents mix and the file cannot be read any more.
+  final before = _saving[path];
+  final done = Completer<void>();
+  _saving[path] = done.future;
+  try {
+    await before;
+    await File(path).writeAsString(text);
+  } finally {
+    done.complete();
+    if (identical(_saving[path], done.future)) _saving.remove(path);
+  }
 }
+
+/// The last save of each scoring file that has not finished yet.
+final Map<String, Future<void>> _saving = {};
 
 ScoringLoadResult _resultOf(HypnogramData data, int epochCount) {
   final night = data.fitted(epochCount);

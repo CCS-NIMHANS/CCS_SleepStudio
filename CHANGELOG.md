@@ -7,6 +7,10 @@ All notable changes to **CCS Sleep Studio** are documented in this file.
 ## [1.53.0]
 *   **Important fix: saved markers were lost when a recording was reopened.** Earlier versions (seen in 1.52.12, probably since 1.7.0) wrote markers correctly into the scoring file but could not read them back in the viewer. The next save, or running an analysis, then overwrote them. Sleep stages were not affected.
     - All markers, including point markers, now keep their name, time, channel and number. Tests cover saving and reopening.
+    - Opening the AnalyseNidra dialog no longer clears the saved markers.
+    - Hiding a group in the marker manager removes only results of the analyses. Before, markers placed by hand with a similar name or the same key were deleted too.
+    - A second pattern search no longer drops the markers added by the first.
+    - Saves that follow each other quickly can no longer mix or end with an older state. If both a `.ccsscoring` and an older `_scoring.json` file exist, the app now saves to the one it reads.
     - Do not reopen marker files in an older version. If a file was opened and then changed in an older version, restore it from a backup. A marker called "Event" at 0 s is a sign of this.
     - Running the spindle or slow-wave analysis again replaces its earlier detections, not markers placed by hand. Automatic detections you deleted stay deleted only if no analysis result for them is stored beside the recording.
 *   **Staging models limited to what we may distribute (interactive and batch):**

@@ -1421,6 +1421,8 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
           newViewport.epochSeconds,
           events: newViewport.scoredEvents,
           stagesUncertain: newViewport.stagesUncertain,
+          stagesConfidence: newViewport.stagesConfidence,
+          stageProbabilities: newViewport.stageProbabilities,
         );
       }
     }
@@ -1590,6 +1592,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
       _activePath,
       v.stages,
       v.epochSeconds,
+      events: const [],
       stagesUncertain: v.stagesUncertain,
       stagesConfidence: v.stagesConfidence,
       stageProbabilities: v.stageProbabilities,
@@ -2380,6 +2383,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
       path,
       viewport.stages,
       viewport.epochSeconds,
+      events: viewport.scoredEvents,
       stagesUncertain: viewport.stagesUncertain,
       stagesConfidence: viewport.stagesConfidence,
       stageProbabilities: viewport.stageProbabilities,
@@ -4343,10 +4347,13 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
           _jumpToEpoch(ep);
         },
         onAddEvents: (newEvents) {
-          final merged = _mergeScoredEvents([...v.scoredEvents, ...newEvents]);
+          // The dialog stays open: add to the current markers, which include
+          // those of an earlier search.
+          final now = _viewport ?? v;
+          final merged = _mergeScoredEvents([...now.scoredEvents, ...newEvents]);
           if (mounted) {
             setState(() {
-              _viewport = v.copyWith(
+              _viewport = now.copyWith(
                 scoredEvents: merged,
                 clearEventSelections: true,
               );
@@ -5140,9 +5147,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
 
     final counts = <PsgMarkerGroup, int>{};
     for (final g in PsgMarkerGroup.values) {
-      counts[g] = v.scoredEvents
-          .where((e) => g.matches(e.digit, eventLabel: e.label, eventType: e.type))
-          .length;
+      counts[g] = v.scoredEvents.where(g.isResult).length;
     }
 
     final shown = {
@@ -5196,7 +5201,7 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
     }
     if (replace.isEmpty) return;
     _replaceEvents(
-      (e) => replace.any((g) => g.matches(e.digit, eventLabel: e.label, eventType: e.type)),
+      (e) => replace.any((g) => g.isResult(e)),
       fresh,
       'Markers updated',
     );
@@ -7453,9 +7458,14 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
 
   /// A viewport rebuilt from the EEG (after a filter / config change) starts
   /// without the session's markers and selections; carry them over so they
-  /// stay on the waveform and the hypnogram.
+  /// stay on the waveform and the hypnogram. The stages are carried too: the
+  /// user may have scored epochs while the night was being recomputed.
   EegViewport _carryViewportState(EegViewport old, EegViewport fresh) =>
       fresh.copyWith(
+        stages: old.stages,
+        stagesUncertain: old.stagesUncertain,
+        stagesConfidence: old.stagesConfidence,
+        stageProbabilities: old.stageProbabilities,
         scoredEvents: old.scoredEvents,
         disabledMarkerLabels: old.disabledMarkerLabels,
         eventSelections: old.eventSelections,

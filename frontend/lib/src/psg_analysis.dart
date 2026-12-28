@@ -15,6 +15,8 @@ import 'package:flutter/material.dart';
 
 import 'eeg_backend.dart';
 import 'psg_report_data.dart';
+import 'event_detectors.dart';
+import 'models.dart';
 
 export 'psg_report_data.dart';
 
@@ -989,6 +991,18 @@ enum PsgMarkerGroup {
 
   const PsgMarkerGroup(this.label);
   final String label;
+
+  /// Whether [event] is a result of this group's analysis. Markers placed by
+  /// hand are not, even if they have the same name (arousal, apnea) or share a
+  /// number with a detector (leg movement and slow wave are both 7).
+  bool isResult(ScoredEvent event) => switch (this) {
+        PsgMarkerGroup.spindles => isDetectedEvent(event, 'Spindle') || event.type == 'MT-Spindle',
+        PsgMarkerGroup.slowWaves => isDetectedEvent(event, 'SlowWave'),
+        PsgMarkerGroup.kComplexes => isDetectedEvent(event, 'K-Complex') || event.type == 'MT-KCD',
+        PsgMarkerGroup.remMovements => event.type == 'REM',
+        // The PSG analyses have marker numbers of their own, above the F keys.
+        _ => event.digit > 12 && matches(event.digit),
+      };
 
   bool matches(int digit, {String? eventLabel, String? eventType}) {
     final lowerLabel = eventLabel?.toLowerCase() ?? '';

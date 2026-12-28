@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ccs_sleep_studio/src/event_detectors.dart';
 import 'package:ccs_sleep_studio/src/marker_io.dart';
 import 'package:ccs_sleep_studio/src/models.dart';
+import 'package:ccs_sleep_studio/src/psg_analysis.dart';
 import 'package:ccs_sleep_studio/src/scoring_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -137,5 +138,54 @@ void main() {
     final watch = Stopwatch()..start();
     expect(await tryLoadAllMarkers(recording), hasLength(6000));
     expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+  });
+
+  test('saving goes to the file that is read when both kinds exist', () async {
+    File('${folder.path}/night_scoring.json').writeAsStringSync('[[],[]]');
+    await save(byHand.take(1).toList());
+    expect(File('${folder.path}/night.ccsscoring').existsSync(), isFalse, reason: 'legacy file is kept in use');
+    File('${folder.path}/night.ccsscoring').writeAsStringSync('[[],[]]');
+    await save(byHand);
+    expect(await tryLoadAllMarkers(recording), hasLength(byHand.length));
+    expect((await tryLoadAutoScoring(recording, 20))!.stages, stages);
+  });
+
+  test('many quick saves leave a readable file with the last state', () async {
+    final long = [
+      for (var i = 0; i < 3000; i++)
+        ScoredEvent(digit: 7, key: 'F7', label: 'Leg Movement', startSec: i * 5.0, endSec: i * 5.0 + 1),
+    ];
+    // Not awaited one by one, as when keys are pressed quickly.
+    final saves = [
+      for (var i = 0; i < 20; i++) save(i.isEven ? long : byHand),
+    ];
+    await Future.wait(saves);
+    expect((await tryLoadAllMarkers(recording)).map(facts).toSet(), byHand.map(facts).toSet());
+  });
+
+  test('the marker manager removes results of analyses, never markers placed by hand', () {
+    ScoredEvent event(int digit, String label, [String type = 'Event']) =>
+        ScoredEvent(digit: digit, key: '', label: label, type: type, startSec: 1, endSec: 2);
+
+    final placed = [
+      for (final MapEntry(:key, :value) in kDefaultAasmEventNames.entries) event(key, value),
+    ];
+    for (final group in PsgMarkerGroup.values) {
+      expect(placed.where(group.isResult), isEmpty, reason: group.label);
+    }
+    for (final (group, result) in [
+      (PsgMarkerGroup.spindles, event(8, 'Spindle (C4 13.0Hz)', 'AnalyseNidra Spindle')),
+      (PsgMarkerGroup.slowWaves, event(7, 'SlowWave (C4 80µV)', 'AnalyseNidra SlowWave')),
+      (PsgMarkerGroup.kComplexes, event(1, 'K-Complex (C4)', 'K-Complex Detector')),
+      (PsgMarkerGroup.remMovements, event(6, 'REM (90µV)', 'REM')),
+      (PsgMarkerGroup.respiratory, event(kDigitObstructiveApnea, 'Obstructive Apnea')),
+      (PsgMarkerGroup.desaturations, event(kDigitDesaturation, 'Desaturation')),
+      (PsgMarkerGroup.arousals, event(kDigitArousal, 'Arousal')),
+      (PsgMarkerGroup.limbMovements, event(kDigitPlm, 'PLM')),
+      (PsgMarkerGroup.capAPhases, event(kDigitCapA1, 'CAP A1')),
+      (PsgMarkerGroup.capSequences, event(kDigitCapSequence, 'CAP sequence')),
+    ]) {
+      expect([for (final g in PsgMarkerGroup.values) if (g.isResult(result)) g], [group]);
+    }
   });
 }
