@@ -241,24 +241,8 @@ Map<SleepStage, double> _shares(Object? stored) {
   };
 }
 
-List<ScoredEvent> decodeScoringEvents(String text) {
-  return [
-    for (final e in _sections(text).$2)
-      if ((e['start'], e['end']) case (final num start, final num end) when end > start)
-        () {
-          final digit = (e['digit'] as num? ?? 0).toInt();
-          return ScoredEvent(
-            digit: digit,
-            key: e['key'] as String? ?? (digit == 0 ? 'A' : 'F$digit'),
-            label: e['event'] as String? ?? (digit == 0 ? 'Artifact' : 'Event $digit'),
-            startSec: start.toDouble(),
-            endSec: end.toDouble(),
-            channel: e['channel'] as String?,
-            type: e['type'] as String? ?? 'Event',
-          );
-        }(),
-  ];
-}
+List<ScoredEvent> decodeScoringEvents(String text) =>
+    [for (final e in _sections(text).$2) ?ScoredEvent.tryParse(e)];
 
 /// Event list exported by SleepTrip: a header with "event", "start" and
 /// "stop" (or "end"), separated by tabs or commas. Each event name gets its

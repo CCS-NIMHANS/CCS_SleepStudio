@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'analysis_bundle.dart';
+import 'event_detectors.dart';
 import 'models.dart';
 import 'nihon_kohden.dart';
 
@@ -14,11 +15,16 @@ import 'nihon_kohden.dart';
 /// - Compumedics Profusion / Alice XML (.xml) files
 /// - Tabular CSV/TSV/TXT annotation files
 /// - Existing JSON scoring & event files
+///
+/// [redetected] names the detectors ("Spindle", "SlowWave") that have just run
+/// again: their earlier results are replaced if there are new ones. Markers placed
+/// by hand are never replaced.
 Future<List<ScoredEvent>> tryLoadAllMarkers(
   String activePath, {
   double sampleRateHz = 200.0,
   DateTime? recordingStartTime,
   List<String> channelLabels = const [],
+  Set<String> redetected = const {},
 }) async {
   final allEvents = <ScoredEvent>[];
   final seen = <String>{};
@@ -32,13 +38,37 @@ Future<List<ScoredEvent>> tryLoadAllMarkers(
     }
   }
 
-  // 1. Try existing JSON scoring / event files
+  // 1. Markers saved with the scoring. They are kept exactly as saved, also when
+  //    two have the same name and start; the other sources only add to them.
+  final spindles = await loadAnalyseNidraSpindles(activePath);
+  final slowWaves = await loadAnalyseNidraSlowWaves(activePath);
+  final replaced = {
+    if (spindles.isNotEmpty && redetected.contains('Spindle')) 'Spindle',
+    if (slowWaves.isNotEmpty && redetected.contains('SlowWave')) 'SlowWave',
+  };
+  var saved = const <ScoredEvent>[];
   try {
-    final jsonEvents = await _loadJsonEvents(activePath);
-    for (final ev in jsonEvents) {
+    saved = [
+      for (final ev in await _loadJsonEvents(activePath))
+        if (!replaced.any((name) => isDetectedEvent(ev, name))) ev,
+    ];
+    for (final ev in saved) {
       addEvent(ev);
     }
+    allEvents
+      ..clear()
+      ..addAll(saved);
   } catch (_) {}
+
+  // Detections that were saved with the scoring are not added a second time.
+  void addDetection(ScoredEvent ev) {
+    final known = saved.any((s) =>
+        s.digit == ev.digit &&
+        s.startSec <= ev.endSec &&
+        ev.startSec <= s.endSec &&
+        s.groupName == ev.groupName);
+    if (!known) addEvent(ev);
+  }
 
   // 2. If .edf, parse embedded EDF+ TAL annotations
   final lowerPath = activePath.toLowerCase();
@@ -102,24 +132,12 @@ Future<List<ScoredEvent>> tryLoadAllMarkers(
     }
   } catch (_) {}
 
-  // 7. Companion AnalyseNidra Spindles
-  try {
-    final anSpindles = await loadAnalyseNidraSpindles(activePath);
-    for (final ev in anSpindles) {
-      addEvent(ev);
-    }
-  } catch (_) {}
-
-  // 8. Companion AnalyseNidra Slow-Waves
-  try {
-    final anSlowWaves = await loadAnalyseNidraSlowWaves(activePath);
-    for (final ev in anSlowWaves) {
-      addEvent(ev);
-    }
-  } catch (_) {}
+  // 7. Spindles and slow waves from the analysis results
+  spindles.forEach(addDetection);
+  slowWaves.forEach(addDetection);
 
   // Assign coherent digits (color indexing 0-9) to event labels
-  return _assignEventDigits(allEvents);
+  return _assignEventDigits(allEvents, saved);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -160,7 +178,8 @@ List<ScoredEvent> _parseEventsList(List<dynamic> list) {
   final result = <ScoredEvent>[];
   for (final item in list) {
     if (item is Map<String, dynamic>) {
-      result.add(ScoredEvent.fromJson(item));
+      final event = ScoredEvent.tryParse(item);
+      if (event != null) result.add(event);
     } else if (item is List && item.length >= 5) {
       result.add(ScoredEvent(
         digit: (item[0] as num?)?.toInt() ?? 0,
@@ -756,28 +775,37 @@ Future<List<ScoredEvent>> loadAnalyseNidraSlowWaves(String activePath) async {
 // Color Digit Assignment & Sort
 // ─────────────────────────────────────────────────────────────────────────────
 
-List<ScoredEvent> _assignEventDigits(List<ScoredEvent> events) {
+/// Gives imported markers a number, one for each name. Markers saved with the
+/// scoring and detections already have theirs and keep it; an imported marker
+/// with the name of a saved one takes the same number.
+List<ScoredEvent> _assignEventDigits(List<ScoredEvent> events, List<ScoredEvent> saved) {
   events.sort((a, b) => a.startSec.compareTo(b.startSec));
 
-  final labelToDigit = <String, int>{};
+  final keep = Set<ScoredEvent>.identity()..addAll(saved);
+  final labelToDigit = <String, int>{for (final ev in saved) ev.label.toLowerCase(): ev.digit};
   var nextDigit = 1;
 
   return [
     for (final ev in events)
-      ScoredEvent(
-        digit: (ev.type.startsWith('AnalyseNidra') || ev.type.startsWith('Quick detector') || ev.type == 'MT-Spindle' || ev.type == 'MT-KCD')
-            ? ev.digit
-            : labelToDigit.putIfAbsent(ev.label.toLowerCase(), () {
-                final d = nextDigit;
-                nextDigit = (nextDigit % 9) + 1;
-                return d;
-              }),
-        key: ev.key,
-        label: ev.label,
-        startSec: ev.startSec,
-        endSec: ev.endSec,
-        channel: ev.channel,
-        type: ev.type,
-      ),
+      if (keep.contains(ev) ||
+          ev.type.startsWith('AnalyseNidra') ||
+          ev.type.startsWith('Quick detector') ||
+          ev.type == 'MT-Spindle' ||
+          ev.type == 'MT-KCD')
+        ev
+      else
+        ScoredEvent(
+          digit: labelToDigit.putIfAbsent(ev.label.toLowerCase(), () {
+            final d = nextDigit;
+            nextDigit = (nextDigit % 9) + 1;
+            return d;
+          }),
+          key: ev.key,
+          label: ev.label,
+          startSec: ev.startSec,
+          endSec: ev.endSec,
+          channel: ev.channel,
+          type: ev.type,
+        ),
   ];
 }

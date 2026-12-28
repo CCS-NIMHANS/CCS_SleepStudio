@@ -2986,6 +2986,10 @@ class _CCSSleepStudioHomeState extends State<CCSSleepStudioHome>
                 sampleRateHz: _viewport?.sampleRateHz ?? 200.0,
                 recordingStartTime: _viewport?.recordingStartTime,
                 channelLabels: _viewport?.signalChannelLabels ?? const [],
+                redetected: {
+                  if (failed == 0 && analyseOptions.analyses.contains('spindles')) 'Spindle',
+                  if (failed == 0 && analyseOptions.analyses.contains('slow_waves')) 'SlowWave',
+                },
               );
               if (!mounted || _activePath != active) return;
               setState(() {

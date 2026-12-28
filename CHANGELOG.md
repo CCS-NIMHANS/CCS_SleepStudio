@@ -5,6 +5,10 @@ All notable changes to **CCS Sleep Studio** are documented in this file.
 ---
 
 ## [1.53.0]
+*   **Important fix: saved markers were lost when a recording was reopened.** Earlier versions (seen in 1.52.12, probably since 1.7.0) wrote markers correctly into the scoring file but could not read them back in the viewer. The next save, or running an analysis, then overwrote them. Sleep stages were not affected.
+    - All markers, including point markers, now keep their name, time, channel and number. Tests cover saving and reopening.
+    - Do not reopen marker files in an older version. If a file was opened and then changed in an older version, restore it from a backup. A marker called "Event" at 0 s is a sign of this.
+    - Running the spindle or slow-wave analysis again replaces its earlier detections, not markers placed by hand. Automatic detections you deleted stay deleted only if no analysis result for them is stored beside the recording.
 *   **Staging models limited to what we may distribute (interactive and batch):**
     - Bundled: YASA (BSD-3-Clause) and SleepGPT (Apache-2.0; weights are bit-identical to the file published in the authors' repository).
     - GSSC (AGPL-3.0) moved out of this repository into a separate program that the app can install and start.

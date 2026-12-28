@@ -174,7 +174,8 @@ class ScoredEvent {
     final s = startSec < endSec ? startSec : endSec;
     final e = startSec < endSec ? endSec : startSec;
     final first = (s / epochSeconds).floor().clamp(0, epochCount - 1);
-    final last = ((e - 1e-9) / epochSeconds).floor().clamp(0, epochCount - 1);
+    // A point marker on an epoch border belongs to the epoch that begins there.
+    final last = ((e - 1e-9) / epochSeconds).floor().clamp(first, epochCount - 1);
     return [for (var i = first; i <= last; i++) i];
   }
 
@@ -188,13 +189,26 @@ class ScoredEvent {
     'type': type,
   };
 
-  factory ScoredEvent.fromJson(Map<String, dynamic> json) {
+  /// Reads a stored marker, or returns null if [json] is not one.
+  ///
+  /// Scoring files name the fields "event", "start" and "end"; [toJson] names
+  /// them "label", "startSec" and "endSec". Both must be read: a marker that is
+  /// not recognised here is lost with the next save. Point markers have equal
+  /// start and end. Epoch objects have a start and an end but no name.
+  static ScoredEvent? tryParse(Map<String, dynamic> json) {
+    final digit = (json['digit'] as num?)?.toInt();
+    final name = json['event'] ?? json['label'] ?? (json.containsKey('stage') || digit == null
+        ? null
+        : digit == 0 ? 'Artifact' : 'Event $digit');
+    final start = json['start'] ?? json['startSec'];
+    final end = json['end'] ?? json['endSec'] ?? start;
+    if (name is! String || start is! num || end is! num) return null;
     return ScoredEvent(
-      digit: json['digit'] as int? ?? 0,
-      key: json['key'] as String? ?? '',
-      label: json['label'] as String? ?? 'Event',
-      startSec: (json['startSec'] as num?)?.toDouble() ?? 0.0,
-      endSec: (json['endSec'] as num?)?.toDouble() ?? 0.0,
+      digit: digit ?? 0,
+      key: json['key'] as String? ?? (digit == null ? '' : digit == 0 ? 'A' : 'F$digit'),
+      label: name,
+      startSec: (start <= end ? start : end).toDouble(),
+      endSec: (start <= end ? end : start).toDouble(),
       channel: json['channel'] as String?,
       type: json['type'] as String? ?? 'Event',
     );
