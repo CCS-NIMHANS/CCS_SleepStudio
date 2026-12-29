@@ -16,8 +16,8 @@
 
 <p align="center">
   <a href="https://github.com/CCS-NIMHANS/CCS_SleepStudio/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/CCS-NIMHANS/CCS_SleepStudio?style=for-the-badge&color=2563eb&label=RELEASE"></a>
-  <a href="https://github.com/CCS-NIMHANS/CCS_SleepStudio/actions/workflows/build.yml"><img alt="Desktop build" src="https://img.shields.io/github/actions/workflow/status/CCS-NIMHANS/CCS_SleepStudio/build.yml?style=for-the-badge&label=BUILD"></a>
-  <a href="https://github.com/CCS-NIMHANS/CCS_SleepStudio/releases"><img alt="Unique Downloads" src="https://img.shields.io/github/downloads/CCS-NIMHANS/CCS_SleepStudio/total?style=for-the-badge&color=16a34a&label=UNIQUE%20DOWNLOADS"></a>
+  <a href="https://github.com/CCS-NIMHANS/CCS_SleepStudio/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/CCS-NIMHANS/CCS_SleepStudio/tests.yml?branch=main&style=for-the-badge&label=TESTS"></a>
+  <a href="https://github.com/CCS-NIMHANS/CCS_SleepStudio/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/CCS-NIMHANS/CCS_SleepStudio/total?style=for-the-badge&color=16a34a&label=DOWNLOADS"></a>
   <a href="https://doi.org/10.5281/zenodo.25723274"><img alt="DOI" src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25723274-2563eb?style=for-the-badge"></a>
 </p>
 
