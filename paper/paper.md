@@ -25,7 +25,7 @@ authors:
 affiliations:
   - name: Centre for Consciousness Studies, Department of Neurophysiology, National Institute of Mental Health and Neurosciences (NIMHANS), Bengaluru, India
     index: 1
-date: 26 December 2026
+date: 30 December 2026
 bibliography: paper.bib
 ---
 
@@ -59,28 +59,27 @@ Key design decisions follow from the intended users. First, *display filters act
 
 | Component | Reference | Result |
 |:---|:---|:---|
-| YASA staging | YASA 0.8.1 | 15 calibrated nights: at least 99.7% of epochs identical; 10 nights with long flat sections: median 99.1%, lowest 93.0% |
-| SleepGPT smoothing | authors' code | 20,183 of 20,183 epochs identical (22 nights) |
-| Slow waves | YASA 0.8.1 | 28,151 of 28,151 found with identical boundaries; 0.5% extra (16 nights) |
-| Spindles | YASA 0.6.5; 0.8.1 | 18,308 of 18,308 with identical boundaries; F1 0.97 against 0.8.1, which changed its algorithm |
-| File reading, FFT resampling, FIR filters, Welch spectra | MNE-Python, SciPy | errors below $10^{-12}$ of the signal SD (10 nights) |
+| YASA staging | YASA 0.8.1 | 5 nights: all epochs identical; 10 nights with flat sections: median 99.1%, lowest 93.0% |
+| SleepGPT smoothing | authors' code | 11,541 of 11,541 epochs identical (12 nights) |
+| Slow waves | YASA 0.8.1 | 28,478 of 28,478 found with identical boundaries; 0.4% extra (20 nights) |
+| Spindles | YASA 0.6.5; 0.8.1 | 17,012 of 17,012 with identical boundaries (20 nights); F1 0.96 against 0.8.1, which changed its algorithm |
+| File reading, FFT resampling, FIR filters, Welch spectra | MNE-Python, SciPy | errors below $10^{-12}$ of the signal SD (6 nights) |
 | Modulation index | TensorPAC | maximum error below $2\times10^{-17}$ |
 | NeuroLoopGain | NeuroLoopGain 2.x (C#) | 144 of 144 runs bit-identical |
-| Sleep cycles, stage dynamics | MATLAB code (in Octave) | identical on 4 nights and 900 synthetic hypnograms |
-| Stimulation-artefact removal | Python implementation | correlation $\geq$ 0.998 (3.3 h DBS recording) |
+| Sleep cycles, stage dynamics | MATLAB code (in Octave) | identical on 900 synthetic hypnograms |
 | FOOOF band averages | SciPy-based FOOOF | within about 0.002; individual peaks can differ |
 | Cardiac beats and ectopy | MIT-BIH record 100 | 2273/2273 R peaks; 33/33 atrial and 1/1 ventricular premature beats |
 | Group statistics | statsmodels | F within $10^{-5}$ (linear) and 0.6% (mixed models), 5 scenarios |
 
 : Agreement with reference implementations. \label{tab:parity}
 
-Agreement with human experts is reported in an accompanying validation study [@sasidharan2026validation]. In short, default staging reached a mean Cohen's kappa of 0.66 to 0.74 on 164 nights from three data sets, below that of a typical expert (0.86). The apnea–hypopnea index correlated with the reference at 0.99 and 0.94 in two data sets, while single respiratory events agreed less well (F1 0.58; typical expert 0.79). Limb movements reached F1 0.85 (expert 0.95). The EEG arousal detector performed poorly (F1 0.34; expert 0.81) and is labelled experimental. Automatic results are therefore meant as a starting point for expert review, and the software is not a medical device.
+Agreement with human experts is reported in an accompanying validation study [@sasidharan2026validation]. In short, default staging reached a mean Cohen's kappa of 0.74 and 0.69 on 64 nights from two public data sets, below that of a typical expert (0.86). The apnea–hypopnea index correlated with the reference at 0.99 and 0.94 in two data sets, while single respiratory events agreed less well (F1 0.58; typical expert 0.79). Limb movements reached F1 0.85 (expert 0.95). The EEG arousal detector performed poorly (F1 0.34; expert 0.81) and is labelled experimental. Automatic results are therefore meant as a starting point for expert review, and the software is not a medical device.
 
 # Research impact statement
 
-CCS Sleep Studio has been developed and used within the Centre for Consciousness Studies at NIMHANS for scoring, autoscoring and feature extraction on PSG and sleep EEG recordings, and its development and testing have used recordings with deep-brain-stimulation artefact and clinical OSA and PLM studies. The repository provides a four-night demonstration dataset with matching manual scorings (`SamplePSGData`) that lets new users reproduce the viewer, comparison, batch and reporting workflows. The project is under continuous development, with more than 70 tagged versions, a documented changelog and an illustrated user wiki. Pre-built installers for macOS, Windows and Linux are published through GitHub Releases, and the sample recordings are shared under CC BY 4.0 with documented ethics approval.
+CCS Sleep Studio is developed and used at the Centre for Consciousness Studies, NIMHANS, for scoring, automated staging and feature extraction on PSG and sleep EEG recordings, including recordings with deep-brain-stimulation artefact and clinical respiratory and limb-movement studies. Two ongoing doctoral projects currently use it for their sleep analyses.
 
-[TO BE COMPLETED BEFORE SUBMISSION: JOSS requires evidence of research use. Add concrete, verifiable items, for example peer-reviewed or preprint papers, theses or grants whose data were scored or analysed with the software; use by named external groups; release download counts; and issues or pull requests from outside the core team. Remove this paragraph once done.]
+The basis for wider use is already public. The accompanying validation study [@sasidharan2026validation] reports agreement with reference software and with experts on open databases, including where the software falls short. Its result tables and scripts are published with it, and new users can try the viewing, comparison, batch and reporting workflows with recordings from the same databases. Installers for macOS, Windows and Linux need no programming environment, and release 1.53.0 is archived at Zenodo (doi:10.5281/zenodo.25723275). The project has more than 70 tagged versions, a changelog, an illustrated wiki and contribution guidelines.
 
 # AI usage disclosure
 
