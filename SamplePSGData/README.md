@@ -20,7 +20,7 @@ A demonstration dataset for testing multi-channel polysomnography visualization,
 ## Provenance, Consent & Licence
 
 - **Institutional Source:** Data acquired at the Centre for Consciousness Studies (CCS), Department of Neurophysiology, National Institute of Mental Health and Neurosciences (NIMHANS), Bengaluru, India.
-- **Ethics & Consent:** Conducted with institutional ethics committee approval and written informed consent from participants permitting the open academic sharing of de-identified electrophysiological data.
+- **Consent:** Both participants have consented to the open sharing of their de-identified recordings under the licence below.
 - **De-identification:** All European Data Format (EDF) headers have undergone rigorous de-identification. Patient names, subject IDs, dates of birth, institutional hospital identifiers, and absolute recording dates have been stripped or pseudonymized.
 - **Hardware & Montages:** Recorded at 200–256 Hz sampling rates using standardized scalp electrode placement (10-20 system: F3, F4, C3, C4, O1, O2 referenced to contralateral mastoids M1/M2), dual-channel electrooculography (LOC, ROC), and submental EMG.
 - **Scoring Standard:** Scored epoch-by-epoch (30-second epochs) into Wake, N1, N2, N3, and REM in accordance with the American Academy of Sleep Medicine (AASM) Manual for the Scoring of Sleep and Associated Events.
