@@ -25,7 +25,7 @@ authors:
 affiliations:
   - name: Centre for Consciousness Studies, Department of Neurophysiology, National Institute of Mental Health and Neurosciences (NIMHANS), Bengaluru, India
     index: 1
-date: 30 December 2026
+date: 2 January 2027
 bibliography: paper.bib
 ---
 
@@ -59,7 +59,8 @@ Key design decisions follow from the intended users. First, *display filters act
 
 | Component | Reference | Result |
 |:---|:---|:---|
-| YASA staging | YASA 0.8.1 | 5 nights: all epochs identical; 10 nights with flat sections: median 99.1%, lowest 93.0% |
+| YASA staging, same input | YASA 0.8.1 | 5 nights: all epochs identical; 10 nights with flat sections: median 99.1%, lowest 93.0% |
+| YASA staging, from EDF file | YASA 0.8.1 | 64 nights: median 95% (Sleep-EDF) and 90% (PSG-IPA) of epochs identical; see text |
 | SleepGPT smoothing | authors' code | 11,541 of 11,541 epochs identical (12 nights) |
 | Slow waves | YASA 0.8.1 | 28,478 of 28,478 found with identical boundaries; 0.4% extra (20 nights) |
 | Spindles | YASA 0.6.5; 0.8.1 | 17,012 of 17,012 with identical boundaries (20 nights); F1 0.96 against 0.8.1, which changed its algorithm |
@@ -73,7 +74,9 @@ Key design decisions follow from the intended users. First, *display filters act
 
 : Agreement with reference implementations. \label{tab:parity}
 
-Agreement with human experts is reported in an accompanying validation study [@sasidharan2026validation]. In short, default staging reached a mean Cohen's kappa of 0.74 and 0.69 on 64 nights from two public data sets, below that of a typical expert (0.86). The apnea–hypopnea index correlated with the reference at 0.99 and 0.94 in two data sets, while single respiratory events agreed less well (F1 0.58; typical expert 0.79). Limb movements reached F1 0.85 (expert 0.95). The EEG arousal detector performed poorly (F1 0.34; expert 0.81) and is labelled experimental. Automatic results are therefore meant as a starting point for expert review, and the software is not a medical device.
+Complete staging is close to, but not identical with, Python YASA. One reason is that the application first high-pass filters the chin EMG at 10 Hz. On the 20 PSG-IPA nights, the median agreement rose to 99% when Python used the same filter, and the filter did not reduce agreement with experts. From EDF file to saved result, staging a night took 3 to 6 s on two Linux computers. This was 2.3 to 4.4 times faster than starting Python YASA for each file, and about as fast as a Python session that was already running.
+
+Agreement with human experts is reported in an accompanying validation study [@sasidharan2026validation] on public recordings. Default staging reached a mean Cohen's kappa of 0.74 (44 Sleep-EDF nights) and 0.69 (20 PSG-IPA nights). On the five nights scored by 12 experts it reached 0.70, against 0.82 for a typical expert, and total sleep time was usually underestimated. On five nights each, event F1 was 0.82 for limb movements (typical expert 0.88), 0.60 for respiratory events (0.76) and 0.32 for EEG arousals (0.76); the arousal detector is labelled experimental. On 25 UCDDB nights, the apnea–hypopnea index correlated with the database value (r = 0.94) but was 7.6 events per hour too low. Automatic results are therefore meant as a starting point for expert review, and the software is not a medical device.
 
 # Research impact statement
 
