@@ -1,7 +1,7 @@
 # Welcome to the CCS Sleep Studio Wiki
 
 <p align="center">
-  <img src="../screenshots/main.png" width="880" alt="CCS Sleep Studio Interface">
+  <img src="../../screenshots/main.png" width="880" alt="CCS Sleep Studio Interface">
 </p>
 
 Welcome to the official documentation and visual tutorial for **CCS Sleep Studio**, developed by the **Centre for Consciousness Studies (CCS)** at the **National Institute of Mental Health and Neurosciences (NIMHANS)**, Bengaluru, India.

@@ -9,7 +9,7 @@ CCS Sleep Studio is comprised of the following key modules:
 
 Rebuilt from the ground up using **Flutter** for a lightweight, fluid UI, and **Rust** for native-speed signal processing, **CCS Sleep Studio** was inspired by the Python application [ScoringHero](https://github.com/SvennoNito/ScoringHero). It operates without any complex Python or MATLAB runtime setup, bringing near-instant response times to massive sleep EEG files.
 
-![CCS Sleep Studio Main Window](screenshots/main.png)
+![CCS Sleep Studio Main Window](../screenshots/main.png)
 
 ---
 
@@ -118,8 +118,8 @@ iscc windows/installer.iss
 *   **Disagreement Bands**: Epochs with conflicting scores are highlighted directly in the hypnogram timeline with a transparent red background band and a red bottom edge indicator. The disagreement bands are drawn in the background, ensuring that the step chart lines remain clearly visible.
 *   **Premium Scoring Report Card**: Displays Cohen's Kappa score ($\kappa$) with strength labels, a dynamically color-shaded Confusion Matrix (green for agreement, red for disagreement, opacity scaled based on counts), and per-stage Precision, Recall (Sensitivity), and F1-Scores.
 
-![Compare Scoring Window](screenshots/compare_scoring.png)
-![Scoring Comparison Report](screenshots/comparison_report.png)
+![Compare Scoring Window](../screenshots/compare_scoring.png)
+![Scoring Comparison Report](../screenshots/comparison_report.png)
 
 ### Event Annotation
 *   **13 event types**: Artefact (`A`) + 12 fully customizable event markers (`F1`–`F12`).
@@ -130,8 +130,8 @@ iscc windows/installer.iss
 *   Events are rendered dynamically on both the signal view and the hypnogram timeline.
 
 <p align="center">
-    <img src="screenshots/artefact.png" width="49%" alt="Artefact event marked on signal" />
-    <img src="screenshots/arousal.png" width="49%" alt="Arousal event marked on signal" />
+    <img src="../screenshots/artefact.png" width="49%" alt="Artefact event marked on signal" />
+    <img src="../screenshots/arousal.png" width="49%" alt="Arousal event marked on signal" />
 </p>
 
 ### Smart Navigation
@@ -159,7 +159,7 @@ Jump to key epochs instantly using dedicated navigation controls:
 *   **Slow-wave activity (SWA) overlay** showing delta power across the night with adjustable median filter smoothing (computed with the spectrogram, so it needs the spectrogram turned on).
 *   Disagreement highlights and uncertainty markers are drawn directly on the hypnogram step blocks.
 
-![Hypnogram Disagreement Markers and Uncertainty Highlights](screenshots/annotations_markers.png)
+![Hypnogram Disagreement Markers and Uncertainty Highlights](../screenshots/annotations_markers.png)
 
 ### Morlet Wavelet Time-Frequency Panel
 
@@ -196,7 +196,7 @@ The wavelet panel is disabled by default to preserve the primary scoring layout 
 *   Right-click a channel's name or trace to hide it, show hidden channels again, or open its settings.
 *   Mouse selection boxes show their duration underneath; with several boxes the last one also shows the cumulative duration (Σ).
 
-![Filter Tab](screenshots/filter.png)
+![Filter Tab](../screenshots/filter.png)
 
 ### Automatic K-Complex & Spindle Detection (MT-KCD and MT-Spindle)
 *   One-click K-complex and spindle detection via multitaper-based algorithms.
@@ -208,7 +208,7 @@ The wavelet panel is disabled by default to preserve the primary scoring layout 
 *   Save configuration profiles as `.json` files to act as reusable scoring templates.
 *   Load configurations dynamically, or restore factory defaults instantly.
 
-![Configuration Menu & Template Manager](screenshots/config_menu.png)
+![Configuration Menu & Template Manager](../screenshots/config_menu.png)
 
 ---
 
